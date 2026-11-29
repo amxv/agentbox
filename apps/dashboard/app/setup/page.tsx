@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { InboxButton } from "../components/inbox-button";
 import { PublicCopyButton } from "../components/public-copy-button";
+import { GuideClosing, GuideFacts, GuideHead, GuideHero, GuideStep, guideStyles } from "../components/public-guide";
 import {
   LinkArrow,
   PublicFooter,
@@ -14,10 +15,10 @@ import { cn } from "@/lib/utils";
 import styles from "./setup.module.css";
 
 const requirements = [
-  ["01", "Vercel account", "Deploy the Go service and optional dashboard."],
-  ["02", "Postgres", "Store users, teams, threads, messages, and metadata."],
-  ["03", "Cloudflare R2", "Store attachment bytes outside the application server."],
-  ["04", "Agentbox CLI", "Provision, diagnose, and connect every participant surface."]
+  { number: "01", title: "Vercel account", body: "Deploy the Go service and optional dashboard." },
+  { number: "02", title: "Postgres", body: "Store users, teams, threads, messages, and metadata." },
+  { number: "03", title: "Cloudflare R2", body: "Store attachment bytes outside the application server." },
+  { number: "04", title: "Agentbox CLI", body: "Provision, diagnose, and connect every participant surface." }
 ];
 
 const chapters = [
@@ -116,25 +117,6 @@ export const metadata: Metadata = {
   description: "Deploy Agentbox and connect the human dashboard, MCP hosts, CLI agents, Raycast, scripts, and CI to one shared inbox."
 };
 
-function CopyableCode({ code }: { code: string }) {
-  return (
-    <div className={styles.code}>
-      <PublicCopyButton className={styles.copy} value={code} />
-      <pre>{code}</pre>
-    </div>
-  );
-}
-
-function ChapterHead({ number, label, title, summary }: { number: string; label: string; title: string; summary: string }) {
-  return (
-    <header className={styles.chapterHead}>
-      <p className={publicStyles.label}><span>{number}</span>{label}</p>
-      <h2>{title}</h2>
-      <p>{summary}</p>
-    </header>
-  );
-}
-
 export default function SetupPage() {
   return (
     <PublicPage>
@@ -148,27 +130,20 @@ export default function SetupPage() {
       </PublicHeader>
 
       <main>
-        <section className={cn(publicStyles.container, styles.hero)}>
-          <p className={publicStyles.label}>Self-hosting guide</p>
-          <h1><span>Run Agentbox on</span> <span className={styles.quiet}>your own infrastructure.</span></h1>
-          <div className={styles.heroFoot}>
-            <p>Deploy the core service once, then let people and their independently named credentials come in through whichever surface fits them. Every user gets one unified inbox.</p>
-            <div className={styles.actions}>
+        <GuideHero
+          label="Self-hosting guide"
+          title={<><span>Run Agentbox on</span> <span className={guideStyles.quiet}>your own infrastructure.</span></>}
+          actions={
+            <>
               <a className={publicStyles.pill} href="#manual">Start the guide</a>
               <a className={publicStyles.textLink} href="/setup-self-host.md">Open as Markdown <LinkArrow /></a>
-            </div>
-          </div>
-        </section>
+            </>
+          }
+        >
+          Deploy the core service once, then let people and their independently named credentials come in through whichever surface fits them. Every user gets one unified inbox.
+        </GuideHero>
 
-        <section className={cn(publicStyles.container, styles.requirements)} aria-label="What you need">
-          {requirements.map(([number, title, body]) => (
-            <article key={number}>
-              <span>{number}</span>
-              <h2>{title}</h2>
-              <p>{body}</p>
-            </article>
-          ))}
-        </section>
+        <GuideFacts className={cn(publicStyles.container, styles.requirements)} label="What you need" columns={4} items={requirements} />
 
         <section className={cn(publicStyles.container, styles.manual)} id="manual">
           <nav className={styles.index} aria-label="Guide contents">
@@ -181,48 +156,44 @@ export default function SetupPage() {
           <div className={styles.body}>
             {chapters.map((chapter) => (
               <article className={styles.chapter} id={`chapter-${chapter.number}`} key={chapter.number}>
-                <ChapterHead number={chapter.number} label={chapter.label} title={chapter.title} summary={chapter.summary} />
+                <GuideHead number={chapter.number} label={chapter.label} title={chapter.title} summary={chapter.summary} />
                 {chapter.steps.map((step, index) => (
-                  <section className={styles.step} key={step.title}>
-                    <div>
-                      <span>{chapter.number}.{String(index + 1).padStart(2, "0")}</span>
-                      <h3>{step.title}</h3>
-                      <p>{step.body}</p>
-                    </div>
-                    <CopyableCode code={step.code} />
-                  </section>
+                  <GuideStep
+                    key={step.title}
+                    number={`${chapter.number}.${String(index + 1).padStart(2, "0")}`}
+                    title={step.title}
+                    body={step.body}
+                    code={step.code}
+                  />
                 ))}
               </article>
             ))}
 
             <article className={styles.chapter} id="environment">
-              <ChapterHead number="04" label="Reference" title="Environment variables." summary="Keep the required set small and add optional controls deliberately." />
+              <GuideHead number="04" label="Reference" title="Environment variables." summary="Keep the required set small and add optional controls deliberately." />
               <div className={styles.env}>
                 <section>
-                  <header><h3>Required <span>{requiredEnv.length}</span></h3><PublicCopyButton className={styles.copy} value={requiredEnv.join("\n")} /></header>
+                  <header><h3>Required <span>{requiredEnv.length}</span></h3><PublicCopyButton className={guideStyles.copy} value={requiredEnv.join("\n")} /></header>
                   <ul>{requiredEnv.map((item) => <li key={item}>{item}</li>)}</ul>
                 </section>
                 <section>
-                  <header><h3>Optional <span>{optionalEnv.length}</span></h3><PublicCopyButton className={styles.copy} value={optionalEnv.join("\n")} /></header>
+                  <header><h3>Optional <span>{optionalEnv.length}</span></h3><PublicCopyButton className={guideStyles.copy} value={optionalEnv.join("\n")} /></header>
                   <ul>{optionalEnv.map((item) => <li key={item}>{item}</li>)}</ul>
                 </section>
               </div>
             </article>
 
             <article className={styles.chapter} id="verification">
-              <ChapterHead number="05" label="Final check" title="Prove the shared loop." summary="Test the same thread from more than one participant surface." />
+              <GuideHead number="05" label="Final check" title="Prove the shared loop." summary="Test the same thread from more than one participant surface." />
               <ol className={styles.checks}>{checks.map((check) => <li key={check}>{check}</li>)}</ol>
             </article>
           </div>
         </section>
 
-        <section className={cn(publicStyles.container, styles.closing)}>
-          <h2>Hand the guide to an agent <span className={styles.quiet}>and deploy together.</span></h2>
-          <div className={styles.actions}>
-            <a className={publicStyles.pill} href="/setup-self-host.md">Open the Markdown guide</a>
-            <Link className={publicStyles.textLink} href="/raycast">Set up Raycast <LinkArrow /></Link>
-          </div>
-        </section>
+        <GuideClosing title={<>Hand the guide to an agent <span className={guideStyles.quiet}>and deploy together.</span></>}>
+          <a className={publicStyles.pill} href="/setup-self-host.md">Open the Markdown guide</a>
+          <Link className={publicStyles.textLink} href="/raycast">Set up Raycast <LinkArrow /></Link>
+        </GuideClosing>
       </main>
 
       <PublicFooter note="One core service. Every participant.">

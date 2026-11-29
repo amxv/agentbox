@@ -1,0 +1,137 @@
+/* Agentbox for Raycast: the command palette is the illustration and the reference. */
+
+/* Commands */
+.commands {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 56px clamp(48px, 8vw, 120px);
+  align-items: start;
+  padding-block: clamp(84px, 12vw, 160px) 0;
+}
+.commandsCopy {
+  position: sticky;
+  top: 132px;
+  display: grid;
+  gap: 22px;
+}
+.commandsCopy h2 > span { display: block; }
+.commandsCopy h2 {
+  font-family: var(--pub-display);
+  font-size: clamp(2rem, 3.5vw, 3rem);
+  font-weight: 400;
+  letter-spacing: -.03em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.commandsCopy > p:last-child {
+  max-width: 27rem;
+  color: var(--pub-muted);
+  font-size: 1.0625rem;
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+
+.palette {
+  overflow: hidden;
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 18px;
+  background: var(--pub-surface);
+  box-shadow: 0 40px 80px -56px color-mix(in srgb, var(--pub-ink) 45%, transparent);
+}
+.paletteSearch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--pub-line);
+  font-size: 17px;
+}
+.paletteSearch > span { color: var(--pub-faint); }
+.paletteSearch strong { font-weight: 500; }
+.paletteSearch kbd { margin-left: auto; }
+.palette kbd {
+  flex: none;
+  min-width: 28px;
+  padding: 3px 7px;
+  border: 1px solid var(--pub-line);
+  border-radius: 7px;
+  color: var(--pub-muted);
+  font-family: var(--pub-mono);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: center;
+}
+.palette ol {
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  list-style: none;
+}
+.palette li {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 14px 12px 15px;
+  border-radius: 11px;
+  transition: background 200ms ease;
+}
+.palette li[data-selected] { background: var(--pub-wash); }
+.palette li > div { min-width: 0; flex: 1; }
+.palette h3 { font-size: 15.5px; font-weight: 560; letter-spacing: -.01em; }
+.palette li p {
+  max-width: 30rem;
+  margin-top: 4px;
+  color: var(--pub-muted);
+  font-size: 14.5px;
+  line-height: 1.58;
+  text-wrap: pretty;
+}
+@media (hover: hover) {
+  .palette ol:hover li[data-selected]:not(:hover) { background: transparent; }
+  .palette li:hover { background: var(--pub-wash); }
+}
+.palette figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--pub-line);
+  color: var(--pub-muted);
+  font-family: var(--pub-mono);
+  font-size: 11.5px;
+  letter-spacing: .02em;
+}
+
+/* Guide parts */
+.part {
+  padding-top: clamp(88px, 12vw, 160px);
+  scroll-margin-top: 20px;
+}
+.partEnd { padding-bottom: clamp(88px, 12vw, 160px); }
+
+.preferences {
+  margin-top: clamp(36px, 4vw, 52px);
+  border-top: 1px solid var(--pub-line);
+}
+.preferences > div {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 4px clamp(28px, 4vw, 56px);
+  align-items: baseline;
+  padding-block: 18px;
+  border-bottom: 1px solid var(--pub-line);
+}
+.preferences dt { font-family: var(--pub-mono); font-size: 13px; }
+.preferences dd { color: var(--pub-muted); font-size: 15.5px; line-height: 1.6; }
+
+.workflows { margin-top: clamp(36px, 4vw, 52px); }
+
+@media (max-width: 940px) {
+  .commands { grid-template-columns: minmax(0, 1fr); }
+  .commandsCopy { position: static; }
+}
+
+@media (max-width: 600px) {
+  .preferences > div { grid-template-columns: minmax(0, 1fr); }
+  .palette li { gap: 12px; }
+}

@@ -10,7 +10,6 @@ const PANEL_ROUTES = [
   "/threads",
   "/keys",
   "/onboarding",
-  "/raycast",
   "/owner/users",
   "/owner/content"
 ] as const;

@@ -1,54 +1,33 @@
-"use client";
-
-import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  ClipboardIcon,
-  CommandIcon,
-  InboxIcon,
-  KeyboardIcon,
-  LaptopIcon,
-  MessageSquarePlusIcon,
-  SearchIcon,
-  Settings2Icon
-} from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { InboxButton } from "../components/inbox-button";
+import { PublicCopyButton } from "../components/public-copy-button";
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
+  GuideClosing,
+  GuideFacts,
+  GuideHead,
+  GuideHero,
+  GuideStep,
+  guideStyles
+} from "../components/public-guide";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow
-} from "@/components/ui/table";
-import { CopyButton } from "../components/copy-button";
-import {
-  PanelHeader,
-  PanelMain,
-  SectionIntro
-} from "../components/panel-shell";
+  LinkArrow,
+  PublicFooter,
+  PublicHeader,
+  PublicPage,
+  publicRepoUrl,
+  publicStyles
+} from "../components/public-shell";
+import { cn } from "@/lib/utils";
+import styles from "./raycast.module.css";
 
-const repoUrl = "https://github.com/amxv/agentbox";
-const sourceUrl = `${repoUrl}/tree/main/apps/raycast`;
+const sourceUrl = `${publicRepoUrl}/tree/main/apps/raycast`;
+const guideUrl = "/raycast.md";
 
 const commands = [
-  { number: "01", title: "Browse Threads", body: "Page and search the complete accessible inbox with All, Private, Shared, team, and Public filters, then inspect messages, files, and visibility.", icon: SearchIcon },
-  { number: "02", title: "Create Thread", body: "Create a private thread with an optional first message and ordered local attachments.", icon: MessageSquarePlusIcon },
-  { number: "03", title: "Post Message", body: "Choose an accessible thread, post a reply with ordered attachments, or use an explicit thread ID as an expert path.", icon: CommandIcon },
-  { number: "04", title: "Check Connection", body: "Verify preferences, health, authenticated user identity, teams, and ordinary thread API access.", icon: Settings2Icon }
+  { title: "Browse Threads", shortcut: "↵", body: "Page and search the complete accessible inbox with All, Private, Shared, team, and Public filters, then inspect messages, files, and visibility." },
+  { title: "Create Thread", shortcut: "⌘2", body: "Create a private thread with an optional first message and ordered local attachments." },
+  { title: "Post Message", shortcut: "⌘3", body: "Choose an accessible thread, post a reply with ordered attachments, or use an explicit thread ID as an expert path." },
+  { title: "Check Connection", shortcut: "⌘4", body: "Verify preferences, health, authenticated user identity, teams, and ordinary thread API access." }
 ];
 
 const installSteps = [
@@ -70,210 +49,122 @@ const installSteps = [
 ];
 
 const preferences = [
-  ["01", "baseUrl", "Dashboard origin from the setup bundle"],
-  ["02", "apiKey", "Dedicated one-time Raycast installation key"],
-  ["03", "downloadDirectory", "Optional local attachment folder"]
+  ["baseUrl", "Dashboard origin from the setup bundle"],
+  ["apiKey", "Dedicated one-time Raycast installation key"],
+  ["downloadDirectory", "Optional local attachment folder"]
 ];
 
 const workflows = [
-  ["Raycast starts it", "Capture a thought as a new thread from macOS. ChatGPT can expand it, a coding agent can implement it, and you can review it in the dashboard."],
-  ["Raycast continues it", "Find a thread created by a person or agent, read the current state, and post a short decision or local file back to everyone."],
-  ["Raycast closes the loop", "Browse the newest agent messages, copy the result, download an attachment, or jump into the full dashboard thread when more context is needed."]
+  { number: "01", title: "Raycast starts it", body: "Capture a thought as a new thread from macOS. ChatGPT can expand it, a coding agent can implement it, and you can review it in the dashboard." },
+  { number: "02", title: "Raycast continues it", body: "Find a thread created by a person or agent, read the current state, and post a short decision or local file back to everyone." },
+  { number: "03", title: "Raycast closes the loop", body: "Browse the newest agent messages, copy the result, download an attachment, or jump into the full dashboard thread when more context is needed." }
 ];
 
 export function RaycastView() {
   return (
-      <PanelMain>
-        <PanelHeader
-          title="The shared inbox, one keystroke away."
-          description="Raycast is an ordinary user surface over the same private and team-shared threads used by the dashboard, MCP hosts, CLI agents, scripts, and CI."
+    <PublicPage>
+      <PublicHeader
+        label="Raycast"
+        action={<InboxButton className={cn(publicStyles.pill, publicStyles.pillSmall)} label="Open inbox" />}
+      >
+        <Link href="/setup">Self-host</Link>
+        <a href={guideUrl}>Markdown</a>
+        <a href={sourceUrl} target="_blank" rel="noopener noreferrer">Source</a>
+      </PublicHeader>
+
+      <main>
+        <GuideHero
+          label="Agentbox for Raycast"
+          title={<><span>The shared inbox,</span> <span className={guideStyles.quiet}>one keystroke away.</span></>}
           actions={
             <>
-              <Button render={<a href="#install" />}>
-                <LaptopIcon data-icon="inline-start" />
-                Install locally
-              </Button>
-              <CopyGuideButton />
-              <Button variant="outline" render={<a href={sourceUrl} target="_blank" rel="noreferrer" />}>
-                Source
-                <ArrowUpRightIcon data-icon="inline-end" />
-              </Button>
+              <a className={publicStyles.pill} href="#install">Install locally</a>
+              <PublicCopyButton
+                className={cn(publicStyles.pill, publicStyles.pillQuiet)}
+                sourceUrl={guideUrl}
+                label="Copy setup Markdown"
+                copiedLabel="Markdown copied"
+              />
             </>
           }
-          aside={<CommandPreview />}
-        />
+        >
+          Raycast is an ordinary user surface over the same private and team-shared threads used by the dashboard, MCP hosts, CLI agents, scripts, and CI.
+        </GuideHero>
 
-        <section className="flex flex-col gap-4">
-          <SectionIntro
-            eyebrow="01 / Command directory"
-            title="Everything needed for the inbox. Nothing pretending to be a second inbox."
-            description="The extension talks to the ordinary authenticated HTTP API, stores its dedicated key only in Raycast preferences, and cannot use owner-browser-only routes."
-          />
-          <div className="grid gap-3 md:grid-cols-2">
-            {commands.map((command) => {
-              const Icon = command.icon;
-              return (
-                <Card key={command.number}>
-                  <CardHeader className="border-b">
-                    <span className="flex size-9 items-center justify-center border bg-muted"><Icon /></span>
-                    <CardTitle>{command.title}</CardTitle>
-                    <CardDescription>{command.body}</CardDescription>
-                    <CardAction><Badge variant="outline">{command.number}</Badge></CardAction>
-                  </CardHeader>
-                </Card>
-              );
-            })}
+        <section className={cn(publicStyles.container, styles.commands)} aria-labelledby="commands-title">
+          <div className={styles.commandsCopy}>
+            <p className={publicStyles.label}>Four commands</p>
+            <h2 id="commands-title">Everything the inbox needs. <span className={guideStyles.quiet}>Nothing pretending to be a second one.</span></h2>
+            <p>The extension talks to the ordinary authenticated HTTP API, stores its dedicated key only in Raycast preferences, and cannot use owner-browser-only routes.</p>
           </div>
+
+          <figure className={styles.palette} aria-label="The Agentbox commands as they appear in Raycast">
+            <div className={styles.paletteSearch}>
+              <span aria-hidden="true">⌘</span>
+              <strong>Agentbox</strong>
+              <kbd>esc</kbd>
+            </div>
+            <ol>
+              {commands.map((command, index) => (
+                <li key={command.title} data-selected={index === 0 || undefined}>
+                  <div>
+                    <h3>{command.title}</h3>
+                    <p>{command.body}</p>
+                  </div>
+                  <kbd>{command.shortcut}</kbd>
+                </li>
+              ))}
+            </ol>
+            <figcaption><span>Local commands</span><span>macOS</span></figcaption>
+          </figure>
         </section>
 
-        <section className="flex flex-col gap-4" id="install">
-          <SectionIntro
-            eyebrow="02 / Local installation"
+        <section className={cn(publicStyles.container, styles.part)} id="install">
+          <GuideHead
+            number="01"
+            label="Local installation"
             title="Give Raycast its own named seat."
-            description="Create one user-owned credential per installation, load the extension locally, and enter the one-time setup values in Raycast preferences."
-            actions={<CopyGuideButton label="Copy entire guide" />}
+            summary="Create one user-owned credential per installation, load the extension locally, and enter the one-time setup values in Raycast preferences."
           />
-          <div className="grid gap-4 xl:grid-cols-3">
-            {installSteps.map((step, index) => (
-              <Card key={step.title}>
-                <CardHeader className="border-b">
-                  <CardTitle>{step.title}</CardTitle>
-                  <CardDescription>{step.body}</CardDescription>
-                  <CardAction><Badge variant="secondary">0{index + 1}</Badge></CardAction>
-                </CardHeader>
-                <CardContent>
-                  <CopyableCode code={step.code} />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+          {installSteps.map((step, index) => (
+            <GuideStep key={step.title} number={`01.0${index + 1}`} title={step.title} body={step.body} code={step.code} />
+          ))}
         </section>
 
-        <section className="flex flex-col gap-4">
-          <SectionIntro
-            eyebrow="03 / Three preferences"
+        <section className={cn(publicStyles.container, styles.part)}>
+          <GuideHead
+            number="02"
+            label="Three preferences"
             title="Configure the participant, not another backend."
-            description="Each installation uses its own deployment URL and key. Credentials stay inside Raycast preferences and never reuse a CLI or MCP credential."
+            summary="Each installation uses its own deployment URL and key. Credentials stay inside Raycast preferences and never reuse a CLI or MCP credential."
           />
-          <Card>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Field</TableHead>
-                    <TableHead>Preference</TableHead>
-                    <TableHead>Value</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {preferences.map(([number, label, value]) => (
-                    <TableRow key={number}>
-                      <TableCell><Badge variant="outline">{number}</Badge></TableCell>
-                      <TableCell className="font-medium">{label}</TableCell>
-                      <TableCell className="font-mono text-xs text-muted-foreground">{value}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section className="flex flex-col gap-4">
-          <SectionIntro eyebrow="04 / Raycast in the loop" title="It can begin, continue, or finish the work." />
-          <div className="grid gap-4 lg:grid-cols-3">
-            {workflows.map(([title, body], index) => (
-              <Card key={title}>
-                <CardHeader>
-                  <CardTitle>{title}</CardTitle>
-                  <CardDescription>{body}</CardDescription>
-                  <CardAction><Badge variant="secondary">0{index + 1}</Badge></CardAction>
-                </CardHeader>
-              </Card>
+          <dl className={styles.preferences}>
+            {preferences.map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
             ))}
-          </div>
+          </dl>
         </section>
 
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle>Bring Agentbox into your fastest macOS surface.</CardTitle>
-            <CardDescription>One extension. The same inbox, credentials, teams, messages, and files.</CardDescription>
-          </CardHeader>
-          <CardFooter className="flex flex-wrap gap-2">
-            <Button render={<a href="#install" />}>
-              <KeyboardIcon data-icon="inline-start" />
-              Install the extension
-            </Button>
-            <Button variant="outline" render={<Link href="/threads" />}>
-              <InboxIcon data-icon="inline-start" />
-              Open inbox
-            </Button>
-            <Button variant="outline" render={<a href="/raycast.md" target="_blank" rel="noreferrer" />}>
-              Raw Markdown
-              <ArrowUpRightIcon data-icon="inline-end" />
-            </Button>
-          </CardFooter>
-        </Card>
-      </PanelMain>
-  );
-}
+        <section className={cn(publicStyles.container, styles.part, styles.partEnd)}>
+          <GuideHead number="03" label="Raycast in the loop" title="It can begin, continue, or finish the work." />
+          <GuideFacts className={styles.workflows} label="Ways Raycast takes part in a thread" items={workflows} />
+        </section>
 
-function CommandPreview() {
-  return (
-    <Card>
-      <CardHeader className="border-b">
-        <CardTitle className="flex items-center gap-2"><CommandIcon /> Agentbox</CardTitle>
-        <CardDescription>⌘ Space</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-1">
-        {commands.map((command, index) => (
-          <div className="flex items-center justify-between gap-3 border p-2" key={command.title}>
-            <span className="flex min-w-0 items-center gap-2">
-              <Badge variant={index === 0 ? "default" : "outline"}>{command.number}</Badge>
-              <span className="truncate text-xs font-medium">{command.title}</span>
-            </span>
-            <span className="font-mono text-[0.65rem] text-muted-foreground">{index === 0 ? "↵" : `⌘${index + 1}`}</span>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  );
-}
+        <GuideClosing title={<>Your fastest surface, <span className={guideStyles.quiet}>on the same inbox.</span></>}>
+          <a className={publicStyles.pill} href="#install">Install the extension</a>
+          <a className={publicStyles.textLink} href={guideUrl}>Raw Markdown <LinkArrow /></a>
+          <a className={publicStyles.textLink} href={sourceUrl} target="_blank" rel="noopener noreferrer">Extension source <LinkArrow /></a>
+        </GuideClosing>
+      </main>
 
-function CopyableCode({ code }: { code: string }) {
-  return (
-    <div className="flex flex-col gap-2 border bg-muted/40 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <Badge variant="secondary"><CommandIcon data-icon="inline-start" /> terminal</Badge>
-        <CopyButton value={code} label="Copy commands" />
-      </div>
-      <Separator />
-      <pre className="overflow-auto whitespace-pre-wrap break-words font-mono text-[0.72rem] leading-relaxed">{code}</pre>
-    </div>
-  );
-}
-
-function CopyGuideButton({ label = "Copy setup Markdown" }: { label?: string }) {
-  const [copied, setCopied] = useState(false);
-  const [copying, setCopying] = useState(false);
-
-  async function copyGuide() {
-    setCopying(true);
-    try {
-      const response = await fetch("/raycast.md");
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      await navigator.clipboard.writeText(await response.text());
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } finally {
-      setCopying(false);
-    }
-  }
-
-  return (
-    <Button variant="outline" type="button" onClick={() => void copyGuide()} disabled={copying}>
-      {copied ? <CheckIcon data-icon="inline-start" /> : <ClipboardIcon data-icon="inline-start" />}
-      {copied ? "Markdown copied" : label}
-    </Button>
+      <PublicFooter note="One extension. The same inbox, credentials, teams, messages, and files.">
+        <Link href="/setup">Self-host</Link>
+        <a href={guideUrl}>Raw Markdown</a>
+        <a href={publicRepoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+      </PublicFooter>
+    </PublicPage>
   );
 }

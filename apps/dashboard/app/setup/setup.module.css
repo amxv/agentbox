@@ -1,75 +1,6 @@
 /* Self-hosting guide: a long read, so everything defers to the text and the code. */
 
-.quiet { color: var(--pub-faint); }
-
-.actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px 28px;
-}
-
-/* Hero */
-.hero { padding-top: clamp(56px, 11vh, 120px); }
-.hero h1 > span { display: block; }
-.hero h1 {
-  margin-top: clamp(20px, 3vh, 32px);
-  font-family: var(--pub-display);
-  font-size: clamp(2.5rem, 7.6vw, 6.25rem);
-  font-weight: 400;
-  letter-spacing: -.035em;
-  line-height: 1;
-  animation: fade 900ms 80ms both;
-}
-.heroFoot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 32px 64px;
-  flex-wrap: wrap;
-  margin-top: clamp(40px, 7vh, 76px);
-  animation: fade 900ms 240ms both;
-}
-.heroFoot > p {
-  max-width: 35rem;
-  color: var(--pub-muted);
-  font-size: clamp(1rem, 1.25vw, 1.125rem);
-  line-height: 1.62;
-  text-wrap: pretty;
-}
-
-/* What you need */
-.requirements {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 36px clamp(24px, 3vw, 44px);
-  margin-top: clamp(48px, 7vw, 84px);
-}
-.requirements article {
-  padding-top: 18px;
-  border-top: 1px solid var(--pub-line);
-}
-.requirements span,
-.step > div > span,
-.index a span {
-  color: var(--pub-faint);
-  font-family: var(--pub-mono);
-  font-size: 11.5px;
-  letter-spacing: .02em;
-}
-.requirements h2 {
-  margin-top: 14px;
-  font-size: 16px;
-  font-weight: 560;
-  letter-spacing: -.01em;
-}
-.requirements p {
-  max-width: 20rem;
-  margin-top: 6px;
-  color: var(--pub-muted);
-  font-size: 14.5px;
-  line-height: 1.6;
-}
+.requirements { margin-top: clamp(48px, 7vw, 84px); }
 
 /* Guide */
 .manual {
@@ -95,6 +26,12 @@
   font-size: 14.5px;
   transition: color 160ms ease;
 }
+.index a span {
+  color: var(--pub-faint);
+  font-family: var(--pub-mono);
+  font-size: 11.5px;
+  letter-spacing: .02em;
+}
 .index a:hover { color: var(--pub-ink); }
 .index a:hover span { color: var(--pub-accent); }
 
@@ -105,92 +42,6 @@
   gap: clamp(88px, 11vw, 144px);
 }
 .chapter { min-width: 0; scroll-margin-top: 96px; }
-.chapterHead > p:first-child > span { color: var(--pub-accent); }
-.chapterHead h2 {
-  max-width: 17ch;
-  margin-top: 18px;
-  font-family: var(--pub-display);
-  font-size: clamp(2.1rem, 4.4vw, 3.6rem);
-  font-weight: 400;
-  letter-spacing: -.03em;
-  line-height: 1.04;
-  text-wrap: balance;
-}
-.chapterHead > p:last-child {
-  max-width: 34rem;
-  margin-top: 16px;
-  color: var(--pub-muted);
-  font-size: 1.0625rem;
-  line-height: 1.62;
-}
-
-.step {
-  display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
-  gap: 24px clamp(28px, 4vw, 56px);
-  align-items: start;
-  margin-top: clamp(36px, 4vw, 52px);
-  padding-top: clamp(26px, 3vw, 34px);
-  border-top: 1px solid var(--pub-line);
-}
-.step h3 {
-  margin-top: 12px;
-  font-size: 18px;
-  font-weight: 560;
-  letter-spacing: -.015em;
-  line-height: 1.3;
-}
-.step p {
-  margin-top: 8px;
-  color: var(--pub-muted);
-  font-size: 15px;
-  line-height: 1.62;
-  text-wrap: pretty;
-}
-
-/* Code */
-.code {
-  position: relative;
-  min-width: 0;
-  border-radius: 14px;
-  background: var(--pub-wash);
-}
-.code pre {
-  margin: 0;
-  padding: 22px 24px;
-  overflow-x: auto;
-  color: var(--pub-ink);
-  font-family: var(--pub-mono);
-  font-size: 13px;
-  line-height: 1.75;
-  white-space: pre;
-  tab-size: 2;
-}
-.copy {
-  min-width: 62px;
-  min-height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--pub-line-strong);
-  border-radius: 999px;
-  background: var(--pub-bg);
-  color: var(--pub-muted);
-  font-size: 12px !important;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 160ms ease, border-color 160ms ease, opacity 160ms ease;
-}
-.copy:hover { border-color: var(--pub-ink); color: var(--pub-ink); }
-.code .copy {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 1;
-}
-@media (hover: hover) {
-  .code .copy { opacity: 0; }
-  .code:hover .copy,
-  .code .copy:focus-visible { opacity: 1; }
-}
 
 /* Environment */
 .env {
@@ -251,30 +102,7 @@
   font-size: 11.5px;
 }
 
-/* Closing */
-.closing {
-  display: grid;
-  gap: clamp(30px, 4vw, 44px);
-  padding-block: clamp(72px, 10vw, 132px) clamp(88px, 12vw, 160px);
-  background: linear-gradient(var(--pub-line), var(--pub-line)) top center / calc(100% - 2 * var(--pub-gutter)) 1px no-repeat;
-}
-.closing h2 {
-  max-width: 15ch;
-  font-family: var(--pub-display);
-  font-size: clamp(2.4rem, 6.6vw, 5.5rem);
-  font-weight: 400;
-  letter-spacing: -.035em;
-  line-height: 1;
-  text-wrap: balance;
-}
-
-@keyframes fade {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
-
 @media (max-width: 1000px) {
-  .requirements { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .manual { grid-template-columns: minmax(0, 1fr); }
   .index {
     position: static;
@@ -287,11 +115,5 @@
 }
 
 @media (max-width: 760px) {
-  .step { grid-template-columns: minmax(0, 1fr); }
   .env { grid-template-columns: minmax(0, 1fr); }
-  .code pre { padding: 18px; font-size: 12.5px; }
-}
-
-@media (max-width: 480px) {
-  .requirements { grid-template-columns: minmax(0, 1fr); }
 }
