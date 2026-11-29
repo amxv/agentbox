@@ -2,7 +2,7 @@ SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-.PHONY: help setup setup-dashboard setup-raycast quick check check-go check-go-full check-backend check-cli check-mcp check-dashboard-fast check-dashboard check-integration check-raycast check-hygiene dev-backend dev-dashboard build-cli package-cli migrate
+.PHONY: help setup setup-dashboard setup-raycast quick check check-go check-go-full check-backend check-cli check-mcp check-dashboard-fast check-dashboard check-integration check-raycast check-deploy check-hygiene dev-backend dev-dashboard build-cli package-cli migrate
 
 help:
 	@printf '%s\n' \
@@ -78,7 +78,7 @@ check-integration:
 	bun test tests/integration/dashboard-backend/attachment-proxy.test.mjs
 
 check-deploy:
-node --test tests/deployment/deploy-routing.test.mjs
+	node --test tests/deployment/deploy-routing.test.mjs
 
 check-raycast:
 	cd apps/raycast && CI=1 NO_COLOR=1 npm run verify
