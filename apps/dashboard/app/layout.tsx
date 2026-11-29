@@ -1,11 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import {
-  IBM_Plex_Mono,
-  Instrument_Sans,
-  Manrope,
-  Newsreader,
-  Space_Grotesk
-} from "next/font/google";
+import { IBM_Plex_Mono, Instrument_Sans, Newsreader } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { AppShell } from "./components/app-shell";
@@ -26,21 +20,7 @@ const headingFont = Newsreader({
   display: "swap"
 });
 
-/** Legacy fonts, still referenced by the public/unauthenticated stylesheets. */
-const displayFont = Space_Grotesk({
-  variable: "--font-agentbox-display",
-  subsets: ["latin"],
-  weight: "variable",
-  display: "swap"
-});
-
-const bodyFont = Manrope({
-  variable: "--font-agentbox-body",
-  subsets: ["latin"],
-  weight: "variable",
-  display: "swap"
-});
-
+/** Monospace for code and identifiers in the signed-in panel. Public pages load their own typefaces. */
 const monoFont = IBM_Plex_Mono({
   variable: "--font-agentbox-mono",
   subsets: ["latin"],
@@ -108,7 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn(sansFont.variable, headingFont.variable, displayFont.variable, bodyFont.variable, monoFont.variable)}
+      className={cn(sansFont.variable, headingFont.variable, monoFont.variable)}
     >
       <head>
         <ThemeInitScript />

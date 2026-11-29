@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { AgentboxLogo } from "../../components/agentbox-logo";
-import { ThemeSwitcher } from "../../components/theme-switcher";
+import { PublicFooter, PublicHeader, PublicPage, publicStyles } from "../../components/public-shell";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { MessageContent } from "../../threads/[threadId]/message-content";
 import { isPlainTextMessage } from "../../threads/[threadId]/markdown-utils";
 import { attributionLabel } from "../../components/attribution";
+import { cn } from "@/lib/utils";
 import styles from "./public-thread.module.css";
 
 type PublicAsset = {
@@ -210,29 +210,29 @@ export function PublicThreadView({ token }: { token: string }) {
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <Link className={styles.brand} href="/"><AgentboxLogo className={styles.mark}/><span>Agentbox</span><small>Shared thread</small></Link>
-        <div className={styles.headerMeta}><span>Read only</span><ThemeSwitcher compact/></div>
-      </header>
+    <PublicPage>
+      <PublicHeader label="Shared thread">
+        <span className={styles.readOnly}>Read only</span>
+      </PublicHeader>
 
-      <main className={styles.main}>
+      <main className={cn(publicStyles.container, styles.main)}>
         {loading && <LoadingState/>}
         {!loading && unavailable && <UnavailableState/>}
+        {!loading && !unavailable && !thread && error && <FailedState message={error} onRetry={() => void load()}/>}
         {!loading && !unavailable && thread && (
           <>
             <section className={styles.hero}>
-              <div className={styles.heroTop}><span>Public thread</span><span>{thread.messages.length} {thread.messages.length === 1 ? "message" : "messages"}</span></div>
+              <p className={publicStyles.label}>Public thread · {thread.messages.length} {thread.messages.length === 1 ? "message" : "messages"}</p>
               <h1>{thread.title || "Untitled thread"}</h1>
               <div className={styles.threadMeta}><span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span><span>Updated {formatDate(thread.updated_at)}</span></div>
               <p>This live URL provides read-only access. Posting, uploads, and visibility changes require an authenticated Agentbox user. <a href={`/share/${encodeURIComponent(token)}.md`}>Markdown for agents</a>.</p>
-              <div className="mt-5 flex items-center gap-3">
+              <div className={styles.tools}>
                 <ThreadMarkdownPreviewButton
                   active={markdownPreview.allPlainAsMarkdown}
                   count={plainTextCount}
                   onToggle={markdownPreview.toggleAll}
                 />
-                {plainTextCount > 0 ? <span className="text-xs text-muted-foreground">Preview only · original text is unchanged</span> : null}
+                {plainTextCount > 0 ? <span>Preview only · original text is unchanged</span> : null}
               </div>
             </section>
 
@@ -242,9 +242,8 @@ export function PublicThreadView({ token }: { token: string }) {
               {thread.messages.length === 0 && <div className={styles.empty}>This thread has no messages yet.</div>}
               {thread.messages.map((message, index) => (
                 <article className={styles.message} key={message.id}>
-                  <div className={styles.rail}><span>{String(index + 1).padStart(2, "0")}</span><i/></div>
                   <div className={styles.messageContent}>
-                    <header><div><strong>{attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}</strong><span>Message {index + 1}</span></div><time dateTime={message.created_at}>{formatDate(message.created_at)}</time></header>
+                    <header><strong>{attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}</strong><span>{String(index + 1).padStart(2, "0")}</span><time dateTime={message.created_at}>{formatDate(message.created_at)}</time></header>
                     {message.body && <MessageContent
                       body={message.body}
                       contentType={message.body_content_type}
@@ -296,19 +295,25 @@ export function PublicThreadView({ token }: { token: string }) {
                 </article>
               ))}
             </section>
-
-            <footer className={styles.footer}><AgentboxLogo className={styles.footerMark}/><div><strong>Shared from Agentbox</strong><span>One thread. Separate humans and agents. Preserved attribution.</span></div></footer>
           </>
         )}
       </main>
-    </div>
+
+      <PublicFooter note="Shared from Agentbox. One thread, separate people and agents, preserved attribution.">
+        <Link href="/">What is Agentbox?</Link>
+      </PublicFooter>
+    </PublicPage>
   );
 }
 
 function LoadingState() {
-  return <div className={styles.state}><span className={styles.stateGlyph}>···</span><h1>Opening shared thread</h1><p>Checking the live public link.</p></div>;
+  return <div className={styles.state}><span className={styles.stateDot} aria-hidden="true" /><h1>Opening shared thread</h1><p>Checking the live public link.</p></div>;
 }
 
 function UnavailableState() {
-  return <div className={styles.state}><span className={styles.stateGlyph}>×</span><h1>This shared thread is unavailable.</h1><p>The link may have been revoked or rotated by a thread participant.</p><Link href="/">Go to Agentbox</Link></div>;
+  return <div className={styles.state}><h1>This shared thread is unavailable.</h1><p>The link may have been revoked or rotated by a thread participant.</p><Link className={publicStyles.pill} href="/">Go to Agentbox</Link></div>;
+}
+
+function FailedState({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <div className={styles.state}><h1>This thread could not be loaded.</h1><p>{message}</p><button className={publicStyles.pill} type="button" onClick={onRetry}>Try again</button></div>;
 }

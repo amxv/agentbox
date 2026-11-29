@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { AgentboxLogo } from "../components/agentbox-logo";
-import { ThemeSwitcher } from "../components/theme-switcher";
+import { AuthShell } from "../login/auth-shell";
 import styles from "../login/auth.module.css";
 
 type LinkState = "checking" | "valid" | "invalid" | "done";
@@ -83,36 +82,27 @@ export function ResetPasswordView() {
   }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <Link className={styles.brand} href="/"><AgentboxLogo className={styles.mark}/><span>Agentbox</span></Link>
-        <nav className={styles.nav} aria-label="Account navigation"><Link href="/login">Sign in</Link><ThemeSwitcher compact/></nav>
-      </header>
-      <main className={styles.main}>
-        <div className={styles.cardWrap}>
-          <form className={styles.card} onSubmit={submit}>
-            <p className={styles.eyebrow}>Account recovery</p>
-            <h1>{state === "done" ? "Password updated." : state === "invalid" ? "Invalid reset link." : "Reset password."}</h1>
-            <p className={styles.cardCopy} aria-live="polite">
-              {state === "checking" && "Verifying your one-time reset link…"}
-              {state === "valid" && `Choose a new password of at least 12 characters. This link expires ${expiresAt ? new Date(expiresAt).toLocaleString() : "soon"}.`}
-              {state === "invalid" && "The link may have expired, been replaced, or already been used. Ask the deployment owner to generate another link."}
-              {state === "done" && "Sign in with your new password. Your previous web sessions were signed out; your connected agents will keep working."}
-            </p>
-            {state === "valid" && (
-              <div className={styles.fields}>
-                <label className={styles.label}>New password<input className={styles.input} autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-                <label className={styles.label}>Confirm password<input className={styles.input} type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
-              </div>
-            )}
-            {error && <div className={styles.error} role="alert"><strong>Could not reset password.</strong><span>{error}</span></div>}
-            {state === "valid" && <button className={styles.submit} type="submit" disabled={saving || !password || !confirmPassword}>{saving ? "Updating password…" : "Set new password"}</button>}
-            {state === "done" && <Link className={styles.submit} href="/login">Go to sign in</Link>}
-            {state === "valid" && <p className={styles.note}>Reset links can only be used once.</p>}
-          </form>
-        </div>
-      </main>
-      <footer className={styles.footer}><Link href="/setup">Self-host Agentbox</Link><a href="https://github.com/amxv/agentbox">GitHub</a></footer>
-    </div>
+    <AuthShell nav={<Link href="/login">Sign in</Link>}>
+      <form className={styles.card} onSubmit={submit}>
+        <p className={styles.eyebrow}>Account recovery</p>
+        <h1>{state === "done" ? "Password updated." : state === "invalid" ? "Invalid reset link." : "Reset password."}</h1>
+        <p className={styles.cardCopy} aria-live="polite">
+          {state === "checking" && "Verifying your one-time reset link…"}
+          {state === "valid" && `Choose a new password of at least 12 characters. This link expires ${expiresAt ? new Date(expiresAt).toLocaleString() : "soon"}.`}
+          {state === "invalid" && "The link may have expired, been replaced, or already been used. Ask the deployment owner to generate another link."}
+          {state === "done" && "Sign in with your new password. Your previous web sessions were signed out; your connected agents will keep working."}
+        </p>
+        {state === "valid" && (
+          <div className={styles.fields}>
+            <label className={styles.label}>New password<input className={styles.input} autoFocus type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+            <label className={styles.label}>Confirm password<input className={styles.input} type="password" autoComplete="new-password" minLength={12} maxLength={1024} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+          </div>
+        )}
+        {error && <div className={styles.error} role="alert"><strong>Could not reset password.</strong><span>{error}</span></div>}
+        {state === "valid" && <button className={styles.submit} type="submit" disabled={saving || !password || !confirmPassword}>{saving ? "Updating password…" : "Set new password"}</button>}
+        {state === "done" && <Link className={styles.submit} href="/login">Go to sign in</Link>}
+        {state === "valid" && <p className={styles.note}>Reset links can only be used once.</p>}
+      </form>
+    </AuthShell>
   );
 }

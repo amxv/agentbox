@@ -174,6 +174,11 @@ html:has([data-panel-root]) {
   font-size: 15px;
 }
 
+/* Public pages size their type from a standard 16px root. */
+html:has([data-public-root]) {
+  font-size: 16px;
+}
+
 [data-panel-root] {
   min-height: 100svh;
   background: var(--background);

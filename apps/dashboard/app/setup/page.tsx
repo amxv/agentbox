@@ -1,13 +1,17 @@
 import type { Metadata } from "next";
-import { ArrowUpRightIcon } from "lucide-react";
 import Link from "next/link";
-import { AgentboxLogo } from "../components/agentbox-logo";
 import { InboxButton } from "../components/inbox-button";
 import { PublicCopyButton } from "../components/public-copy-button";
-import { ThemeSwitcher } from "../components/theme-switcher";
+import {
+  LinkArrow,
+  PublicFooter,
+  PublicHeader,
+  PublicPage,
+  publicRepoUrl,
+  publicStyles
+} from "../components/public-shell";
+import { cn } from "@/lib/utils";
 import styles from "./setup.module.css";
-
-const repoUrl = "https://github.com/amxv/agentbox";
 
 const requirements = [
   ["01", "Vercel account", "Deploy the Go service and optional dashboard."],
@@ -114,121 +118,118 @@ export const metadata: Metadata = {
 
 function CopyableCode({ code }: { code: string }) {
   return (
-    <div className={styles.codeBlock}>
-      <header><span>shell</span><PublicCopyButton className={styles.copyButton} label="Copy" copiedLabel="Copied" value={code} /></header>
+    <div className={styles.code}>
+      <PublicCopyButton className={styles.copy} value={code} />
       <pre>{code}</pre>
     </div>
   );
 }
 
+function ChapterHead({ number, label, title, summary }: { number: string; label: string; title: string; summary: string }) {
+  return (
+    <header className={styles.chapterHead}>
+      <p className={publicStyles.label}><span>{number}</span>{label}</p>
+      <h2>{title}</h2>
+      <p>{summary}</p>
+    </header>
+  );
+}
+
 export default function SetupPage() {
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <Link className={styles.brand} href="/">
-          <AgentboxLogo className={styles.mark} />
-          <span>Agentbox</span>
-          <small>Operator&apos;s manual</small>
-        </Link>
-        <nav className={styles.nav} aria-label="Setup navigation">
-          <Link href="/">Home</Link>
-          <Link href="/raycast">Raycast</Link>
-          <a href="/setup-self-host.md">Markdown</a>
-          <a href={repoUrl}>GitHub</a>
-          <span className={styles.themeControl}><ThemeSwitcher compact /></span>
-          <InboxButton className={styles.inboxLink} label="Open inbox" />
-        </nav>
-      </header>
+    <PublicPage>
+      <PublicHeader
+        label="Setup guide"
+        action={<InboxButton className={cn(publicStyles.pill, publicStyles.pillSmall)} label="Open inbox" />}
+      >
+        <Link href="/raycast">Raycast</Link>
+        <a href="/setup-self-host.md">Markdown</a>
+        <a href={publicRepoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+      </PublicHeader>
 
       <main>
-        <section className={styles.hero}>
-          <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>Agentbox / Operator&apos;s manual / Revision 03</p>
-            <h1>Run the shared dispatch on your own infrastructure.</h1>
-            <p>Deploy the Agentbox core once, then let humans and their independently attributable credentials enter through the interface that fits them. Every user receives one unified accessible inbox.</p>
+        <section className={cn(publicStyles.container, styles.hero)}>
+          <p className={publicStyles.label}>Self-hosting guide</p>
+          <h1><span>Run Agentbox on</span> <span className={styles.quiet}>your own infrastructure.</span></h1>
+          <div className={styles.heroFoot}>
+            <p>Deploy the core service once, then let people and their independently named credentials come in through whichever surface fits them. Every user gets one unified inbox.</p>
             <div className={styles.actions}>
-              <a className={styles.primaryAction} href="#manual">Open the manual</a>
-              <a className={styles.secondaryAction} href="/setup-self-host.md">
-                Open Markdown guide
-                <ArrowUpRightIcon className={styles.linkArrow} aria-hidden="true" />
-              </a>
+              <a className={publicStyles.pill} href="#manual">Start the guide</a>
+              <a className={publicStyles.textLink} href="/setup-self-host.md">Open as Markdown <LinkArrow /></a>
             </div>
           </div>
-
-          <aside className={styles.cover}>
-            <div className={styles.coverTitle}><span>Required inputs</span><b>04</b></div>
-            {requirements.map(([number, title, body]) => (
-              <article key={number}><span>{number}</span><div><h2>{title}</h2><p>{body}</p></div></article>
-            ))}
-            <footer><span>Core service first</span><span>Surfaces second</span></footer>
-          </aside>
         </section>
 
-        <div className={styles.manualStrip}><span>Postgres</span><i /><span>R2</span><i /><strong>Go core service</strong><i /><span>Dashboard</span><i /><span>MCP</span><i /><span>CLI</span><i /><span>Raycast</span></div>
+        <section className={cn(publicStyles.container, styles.requirements)} aria-label="What you need">
+          {requirements.map(([number, title, body]) => (
+            <article key={number}>
+              <span>{number}</span>
+              <h2>{title}</h2>
+              <p>{body}</p>
+            </article>
+          ))}
+        </section>
 
-        <section className={styles.manual} id="manual">
-          <aside className={styles.manualIndex}>
-            <p>Contents</p>
+        <section className={cn(publicStyles.container, styles.manual)} id="manual">
+          <nav className={styles.index} aria-label="Guide contents">
+            <p className={publicStyles.label}>Contents</p>
             {chapters.map((chapter) => <a href={`#chapter-${chapter.number}`} key={chapter.number}><span>{chapter.number}</span>{chapter.label}</a>)}
             <a href="#environment"><span>04</span>Environment</a>
             <a href="#verification"><span>05</span>Verification</a>
-            <a className={styles.copyGuide} href="/setup-self-host.md">
-              Open Markdown guide
-              <ArrowUpRightIcon className={styles.linkArrow} aria-hidden="true" />
-            </a>
-          </aside>
+          </nav>
 
-          <div className={styles.manualBody}>
+          <div className={styles.body}>
             {chapters.map((chapter) => (
               <article className={styles.chapter} id={`chapter-${chapter.number}`} key={chapter.number}>
-                <header>
-                  <span>{chapter.number}</span>
-                  <div><small>{chapter.label}</small><h2>{chapter.title}</h2><p>{chapter.summary}</p></div>
-                </header>
-                <div className={styles.steps}>
-                  {chapter.steps.map((step, index) => (
-                    <section className={styles.step} key={step.title}>
-                      <div className={styles.stepCopy}><span>{chapter.number}.{String(index + 1).padStart(2, "0")}</span><h3>{step.title}</h3><p>{step.body}</p></div>
-                      <CopyableCode code={step.code} />
-                    </section>
-                  ))}
-                </div>
+                <ChapterHead number={chapter.number} label={chapter.label} title={chapter.title} summary={chapter.summary} />
+                {chapter.steps.map((step, index) => (
+                  <section className={styles.step} key={step.title}>
+                    <div>
+                      <span>{chapter.number}.{String(index + 1).padStart(2, "0")}</span>
+                      <h3>{step.title}</h3>
+                      <p>{step.body}</p>
+                    </div>
+                    <CopyableCode code={step.code} />
+                  </section>
+                ))}
               </article>
             ))}
 
-            <article className={styles.reference} id="environment">
-              <header><span>04</span><div><small>Reference</small><h2>Environment variables</h2><p>Keep the required set small and add optional controls deliberately.</p></div></header>
-              <div className={styles.envGrid}>
-                <section><h3>Required / {requiredEnv.length}</h3><ul>{requiredEnv.map((item) => <li key={item}>{item}</li>)}</ul><PublicCopyButton className={styles.copyEnv} value={requiredEnv.join("\n")} label="Copy required" copiedLabel="Copied" /></section>
-                <section><h3>Optional / {optionalEnv.length}</h3><ul>{optionalEnv.map((item) => <li key={item}>{item}</li>)}</ul><PublicCopyButton className={styles.copyEnv} value={optionalEnv.join("\n")} label="Copy optional" copiedLabel="Copied" /></section>
+            <article className={styles.chapter} id="environment">
+              <ChapterHead number="04" label="Reference" title="Environment variables." summary="Keep the required set small and add optional controls deliberately." />
+              <div className={styles.env}>
+                <section>
+                  <header><h3>Required <span>{requiredEnv.length}</span></h3><PublicCopyButton className={styles.copy} value={requiredEnv.join("\n")} /></header>
+                  <ul>{requiredEnv.map((item) => <li key={item}>{item}</li>)}</ul>
+                </section>
+                <section>
+                  <header><h3>Optional <span>{optionalEnv.length}</span></h3><PublicCopyButton className={styles.copy} value={optionalEnv.join("\n")} /></header>
+                  <ul>{optionalEnv.map((item) => <li key={item}>{item}</li>)}</ul>
+                </section>
               </div>
             </article>
 
-            <article className={styles.verification} id="verification">
-              <header><span>05</span><div><small>Final check</small><h2>Prove the shared loop.</h2><p>Test the same thread from more than one participant surface.</p></div></header>
-              <ol>{checks.map((check) => <li key={check}>{check}</li>)}</ol>
+            <article className={styles.chapter} id="verification">
+              <ChapterHead number="05" label="Final check" title="Prove the shared loop." summary="Test the same thread from more than one participant surface." />
+              <ol className={styles.checks}>{checks.map((check) => <li key={check}>{check}</li>)}</ol>
             </article>
           </div>
         </section>
 
-        <section className={styles.closing}>
-          <p>Plain text is part of the product.</p>
-          <h2>Copy the manual into any agent and deploy together.</h2>
+        <section className={cn(publicStyles.container, styles.closing)}>
+          <h2>Hand the guide to an agent <span className={styles.quiet}>and deploy together.</span></h2>
           <div className={styles.actions}>
-            <a className={styles.closingPrimary} href="/setup-self-host.md">Open Markdown guide</a>
-            <Link className={styles.closingSecondary} href="/raycast">
-              Set up Raycast
-              <ArrowUpRightIcon className={styles.linkArrow} aria-hidden="true" />
-            </Link>
+            <a className={publicStyles.pill} href="/setup-self-host.md">Open the Markdown guide</a>
+            <Link className={publicStyles.textLink} href="/raycast">Set up Raycast <LinkArrow /></Link>
           </div>
         </section>
       </main>
 
-      <footer className={styles.footer}>
-        <Link className={styles.brand} href="/"><AgentboxLogo className={styles.mark} /><span>Agentbox</span></Link>
-        <p>One core service. Every participant.</p>
-        <div><a href="/setup-self-host.md">Raw Markdown</a><Link href="/raycast">Raycast</Link><a href={repoUrl}>GitHub</a></div>
-      </footer>
-    </div>
+      <PublicFooter note="One core service. Every participant.">
+        <a href="/setup-self-host.md">Raw Markdown</a>
+        <Link href="/raycast">Raycast</Link>
+        <a href={publicRepoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
+      </PublicFooter>
+    </PublicPage>
   );
 }

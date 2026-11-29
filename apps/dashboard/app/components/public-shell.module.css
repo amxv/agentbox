@@ -1,0 +1,285 @@
+/*
+ * Public design system: paper, ink, hairlines, and one accent.
+ * Every public page renders inside .page and reads these tokens.
+ */
+.page {
+  --pub-bg: #fbfaf8;
+  --pub-surface: #ffffff;
+  --pub-wash: #f3f1ec;
+  --pub-ink: #17181b;
+  --pub-muted: #696b71;
+  --pub-faint: #a2a3a8;
+  --pub-line: #e6e3dd;
+  --pub-line-strong: #d2cfc7;
+  --pub-accent: #4346d3;
+  --pub-danger: #b2453c;
+  --pub-display: var(--font-pub-display), "Iowan Old Style", Georgia, serif;
+  --pub-sans: var(--font-pub-sans), ui-sans-serif, system-ui, sans-serif;
+  --pub-mono: var(--font-pub-mono), ui-monospace, "SF Mono", monospace;
+  --pub-gutter: clamp(20px, 5vw, 64px);
+  --pub-ease: cubic-bezier(.2, .7, .1, 1);
+
+  /* Shared panel components rendered on public pages inherit this palette. */
+  --font-panel-sans: var(--font-pub-sans);
+  --font-panel-heading: var(--font-pub-display);
+  --font-agentbox-mono: var(--font-pub-mono);
+  --font-mono: var(--pub-mono);
+  --background: var(--pub-bg);
+  --foreground: var(--pub-ink);
+  --card: var(--pub-surface);
+  --card-foreground: var(--pub-ink);
+  --primary: var(--pub-ink);
+  --primary-foreground: var(--pub-bg);
+  --secondary: var(--pub-wash);
+  --secondary-foreground: var(--pub-ink);
+  --muted: var(--pub-wash);
+  --muted-foreground: var(--pub-muted);
+  --accent: var(--pub-wash);
+  --accent-foreground: var(--pub-ink);
+  --destructive: var(--pub-danger);
+  --border: var(--pub-line);
+  --input: var(--pub-line-strong);
+  --ring: var(--pub-accent);
+  --panel-code-bg: var(--pub-wash);
+  --panel-code-foreground: var(--pub-ink);
+  --panel-inline-code-bg: var(--pub-wash);
+
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  background: var(--pub-bg);
+  color: var(--pub-ink);
+  font-family: var(--pub-sans);
+  font-size: 16px;
+  line-height: 1.6;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:global(.dark) .page {
+  --pub-bg: #0f0f12;
+  --pub-surface: #16161a;
+  --pub-wash: #1a1a1f;
+  --pub-ink: #eeede9;
+  --pub-muted: #96979d;
+  --pub-faint: #5f6066;
+  --pub-line: #25252a;
+  --pub-line-strong: #37373d;
+  --pub-accent: #aab4ff;
+  --pub-danger: #f0958c;
+}
+
+/* Resets carry no specificity so page styles never have to fight them. */
+:where(.page) *,
+:where(.page) *::before,
+:where(.page) *::after { box-sizing: border-box; }
+:where(.page) :where(h1, h2, h3, h4, p, ol, ul, dl, dd, figure, blockquote) { margin: 0; }
+:where(.page) :where(a) { color: inherit; text-decoration: none; }
+:where(.page) :where(button, input) { font: inherit; }
+:where(.page) :is(a, button, input):focus-visible {
+  outline: 2px solid var(--pub-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.page ::selection { background: color-mix(in srgb, var(--pub-accent) 22%, transparent); }
+.page > main { flex: 1; }
+
+.container {
+  width: 100%;
+  max-width: calc(1180px + 2 * var(--pub-gutter));
+  margin-inline: auto;
+  padding-inline: var(--pub-gutter);
+}
+
+/* Header */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--pub-bg) 88%, transparent);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+.headerInner {
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 560;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.mark { display: block; flex: none; width: 26px; height: 26px; }
+.brandLabel {
+  padding-left: 14px;
+  border-left: 1px solid var(--pub-line-strong);
+  color: var(--pub-muted);
+  font-family: var(--pub-mono);
+  font-size: 11px;
+  letter-spacing: .02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 20px);
+  margin-left: auto;
+}
+.navLinks {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.4vw, 30px);
+  margin-right: clamp(0px, .8vw, 10px);
+  color: var(--pub-muted);
+  font-size: 14px;
+}
+.navLinks > * { white-space: nowrap; transition: color 160ms ease; }
+.navLinks > a:hover { color: var(--pub-ink); }
+
+/* A quiet theme control: no frame, the active mode is simply inked in. */
+.page :global(.app-theme-switcher) {
+  height: 30px !important;
+  min-height: 30px !important;
+  gap: 2px;
+  border: 0;
+  border-radius: 999px !important;
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+.page :global(.app-theme-switcher .app-theme-switcher__item) {
+  width: 30px;
+  min-width: 30px;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--pub-faint) !important;
+  box-shadow: none !important;
+  transition: color 160ms ease, background 160ms ease;
+}
+.page :global(.app-theme-switcher .app-theme-switcher__item:hover) { color: var(--pub-ink) !important; }
+.page :global(.app-theme-switcher .app-theme-switcher__item[data-active="true"]),
+.page :global(.app-theme-switcher[data-resolved-theme="dark"] .app-theme-switcher__item[data-active="true"]) {
+  border: 0 !important;
+  background: var(--pub-wash) !important;
+  color: var(--pub-ink) !important;
+}
+.page :global(.app-theme-switcher .app-theme-switcher__item svg) { width: 14px; height: 14px; }
+
+/* Buttons and links */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--pub-ink);
+  border-radius: 999px;
+  background: var(--pub-ink);
+  color: var(--pub-bg) !important;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -.005em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms var(--pub-ease);
+}
+.pill:hover:not(:disabled) {
+  border-color: var(--pub-accent);
+  background: var(--pub-accent);
+}
+.pill:active:not(:disabled) { transform: scale(.98); }
+.pill:disabled { cursor: not-allowed; opacity: .4; }
+.pillSmall { min-height: 36px; padding: 0 16px; font-size: 13.5px; }
+.pillQuiet {
+  border-color: var(--pub-line-strong);
+  background: transparent;
+  color: var(--pub-ink) !important;
+}
+.pillQuiet:hover:not(:disabled) {
+  border-color: var(--pub-ink);
+  background: transparent;
+}
+
+.textLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 3px;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 160ms ease;
+}
+.textLink:hover { color: var(--pub-accent); }
+.arrow { flex: none; transition: transform 220ms var(--pub-ease); }
+:is(a, button):hover > .arrow { transform: translate(2px, -2px); }
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--pub-muted);
+  font-family: var(--pub-mono);
+  font-size: 11.5px;
+  letter-spacing: .04em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+/* Footer */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 12px 28px;
+  flex-wrap: wrap;
+  padding-block: 30px 38px;
+  color: var(--pub-muted);
+  font-size: 13.5px;
+}
+.footer::before {
+  content: "";
+  flex: 0 0 100%;
+  height: 1px;
+  margin-bottom: 18px;
+  background: var(--pub-line);
+}
+.footer .brand { color: var(--pub-ink); font-size: 15px; }
+.footer .mark { width: 22px; height: 22px; }
+.footer > nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-left: auto; }
+.footer > nav a { transition: color 160ms ease; }
+.footer > nav a:hover { color: var(--pub-ink); }
+
+@media (max-width: 760px) {
+  .headerInner { min-height: 60px; }
+  .navLinks { display: none; }
+  .brandLabel { display: none; }
+  .footer > p { display: none; }
+  .footer > nav { margin-left: 0; flex-basis: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    animation: none !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
