@@ -76,6 +76,7 @@ check-dashboard:
 check-integration:
 	bun test tests/integration/dashboard-backend/visibility-proxy.test.mjs
 	bun test tests/integration/dashboard-backend/attachment-proxy.test.mjs
+	bun test tests/integration/dashboard-backend/proxy-hardening.test.mjs
 
 check-deploy:
 	node --test tests/deployment/deploy-routing.test.mjs
