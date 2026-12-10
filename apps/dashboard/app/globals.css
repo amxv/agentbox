@@ -393,9 +393,13 @@
   padding: 0.7rem 0.95rem;
   text-align: left;
   vertical-align: top;
+  /* "break-word" still wraps long tokens but, unlike the prose default of
+     "anywhere", does not let auto layout squeeze a column below its words. */
+  overflow-wrap: break-word;
 }
 
 .agentbox-markdown th {
+  position: relative;
   color: var(--muted-foreground);
   font-family: var(--pub-mono);
   font-size: 0.7rem;
@@ -405,7 +409,53 @@
   white-space: nowrap;
 }
 
+/* Short-value columns (IDs, statuses, dates) stay on one line. */
+.agentbox-markdown td.agentbox-cell-compact { white-space: nowrap; }
+
 .agentbox-markdown tr:last-child td { border-bottom: 0; }
+
+/* Column edges: a hairline appears on hover, drag to resize. */
+.agentbox-column-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.agentbox-column-resizer::after {
+  position: absolute;
+  top: 25%;
+  right: 0;
+  bottom: 25%;
+  width: 1px;
+  background: transparent;
+  content: "";
+  transition: background-color 120ms, top 120ms, bottom 120ms;
+}
+
+.agentbox-markdown th:last-child .agentbox-column-resizer::after { right: 1px; }
+.agentbox-markdown thead:hover .agentbox-column-resizer::after { background: var(--pub-line-strong); }
+
+.agentbox-column-resizer:hover::after,
+.agentbox-column-resizer:focus-visible::after,
+.agentbox-column-resizer[data-active]::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--pub-accent);
+}
+
+/* Once resized, the table keeps fixed column widths and the frame hugs it. */
+.agentbox-table-wrap[data-resized] { width: fit-content; max-width: 100%; }
+.agentbox-table-wrap[data-resized] table { table-layout: fixed; }
+.agentbox-table-wrap[data-resized] :where(th, td) { overflow-wrap: anywhere; }
+.agentbox-table-wrap[data-resized] td.agentbox-cell-compact { white-space: normal; }
+.agentbox-table-wrap[data-resized] .agentbox-th-label { display: block; overflow: hidden; text-overflow: ellipsis; }
 
 .agentbox-markdown hr {
   margin-block: 2rem;

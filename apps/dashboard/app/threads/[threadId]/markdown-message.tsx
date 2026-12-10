@@ -18,7 +18,9 @@ import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { CopyButton } from "../../components/copy-button";
 import { splitMarkdownSections } from "@/lib/markdown-sections";
+import { rehypeCompactTableColumns } from "@/lib/markdown-table";
 import { HtmlVisualBlock } from "./html-visual";
+import { MarkdownTable, MarkdownTableHeader } from "./markdown-table";
 import { MermaidDiagram } from "./mermaid-diagram";
 
 let languagesRegistered = false;
@@ -157,19 +159,10 @@ function InlineCode({ className, children, ...props }: ComponentPropsWithoutRef<
   );
 }
 
-function MarkdownTable({ className, node: _node, ...props }: ComponentPropsWithoutRef<"table"> & { node?: unknown }) {
-  void _node;
-  return (
-    <div className="agentbox-table-wrap">
-      <table className={className} {...props} />
-    </div>
-  );
-}
-
 const remarkPlugins = [remarkGfm, remarkCodeMeta];
-const rehypePlugins = [[rehypeSanitize, sanitizeSchema]] as const;
-const rehypePluginsWithRaw = [rehypeRaw, [rehypeSanitize, sanitizeSchema]] as const;
-const components = { pre: CodeBlock, code: InlineCode, table: MarkdownTable };
+const rehypePlugins = [[rehypeSanitize, sanitizeSchema], rehypeCompactTableColumns] as const;
+const rehypePluginsWithRaw = [rehypeRaw, [rehypeSanitize, sanitizeSchema], rehypeCompactTableColumns] as const;
+const components = { pre: CodeBlock, code: InlineCode, table: MarkdownTable, th: MarkdownTableHeader };
 
 /**
  * Raw HTML outside code needs a second HTML parse (rehype-raw), which is the
