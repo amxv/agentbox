@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -236,21 +235,6 @@ func MaskSecretWith(secret string, prefix int, suffix int) string {
 		return "****"
 	}
 	return secret[:prefix] + strings.Repeat("*", len(secret)-prefix-suffix) + secret[len(secret)-suffix:]
-}
-
-func SanitizeURL(value string) string {
-	parsed, err := url.Parse(value)
-	if err != nil {
-		return value
-	}
-	key := parsed.Query().Get("key")
-	if key == "" {
-		return parsed.String()
-	}
-	query := parsed.Query()
-	query.Set("key", MaskSecret(key))
-	parsed.RawQuery = query.Encode()
-	return parsed.String()
 }
 
 func writeStore(store Store) error {

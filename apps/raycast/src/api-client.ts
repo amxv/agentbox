@@ -260,11 +260,11 @@ export class AgentboxClient {
     this.fetcher = fetcher;
   }
 
-  url(requestPath: string, options: { authenticated?: boolean; query?: URLSearchParams } = {}): URL {
-    const authenticated = options.authenticated ?? true;
+  // Request URLs never carry the API key; it travels in the Authorization header.
+  url(requestPath: string, options: { query?: URLSearchParams } = {}): URL {
     const url = new URL(trimLeadingSlashes(requestPath), ensureTrailingSlash(this.config.baseUrl));
     options.query?.forEach((value, key) => url.searchParams.append(key, value));
-    if (authenticated) url.searchParams.set("key", this.config.apiKey);
+    url.searchParams.delete("key");
     return url;
   }
 
@@ -284,7 +284,9 @@ export class AgentboxClient {
 
   async request<T>(requestPath: string, init: AgentboxRequestInit = {}): Promise<T> {
     const { authenticated = true, query, ...requestInit } = init;
-    const response = await this.fetcher(this.url(requestPath, { authenticated, query }), requestInit);
+    const headers = new Headers(requestInit.headers);
+    if (authenticated) headers.set("authorization", `Bearer ${this.config.apiKey}`);
+    const response = await this.fetcher(this.url(requestPath, { query }), { ...requestInit, headers });
     return parseResponse<T>(response);
   }
 

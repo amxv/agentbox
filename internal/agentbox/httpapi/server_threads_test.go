@@ -52,7 +52,7 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	createWithMessage := httptest.NewRecorder()
-	server.ServeHTTP(createWithMessage, httptest.NewRequest(http.MethodPost, "/api/threads?key=dev-key", strings.NewReader(`{"title":"Initial API","initial_message":"first body","body_content_type":"text/plain"}`)))
+	server.ServeHTTP(createWithMessage, keyed(httptest.NewRequest(http.MethodPost, "/api/threads?key=dev-key", strings.NewReader(`{"title":"Initial API","initial_message":"first body","body_content_type":"text/plain"}`))))
 	if createWithMessage.Code != http.StatusCreated {
 		t.Fatalf("create with message status = %d body=%s", createWithMessage.Code, createWithMessage.Body.String())
 	}
@@ -74,11 +74,11 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	jsonPost := httptest.NewRecorder()
-	server.ServeHTTP(jsonPost, httptest.NewRequest(
+	server.ServeHTTP(jsonPost, keyed(httptest.NewRequest(
 		http.MethodPost,
 		"/api/threads/"+created.Thread.ID+"/messages?key=dev-key",
 		strings.NewReader(`{"body":"| A | B |\n| --- | --- |\n| 1 | 2 |"}`),
-	))
+	)))
 	if jsonPost.Code != http.StatusCreated {
 		t.Fatalf("json post status = %d body=%s", jsonPost.Code, jsonPost.Body.String())
 	}
@@ -95,11 +95,11 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	structuredHostFile := httptest.NewRecorder()
-	server.ServeHTTP(structuredHostFile, httptest.NewRequest(
+	server.ServeHTTP(structuredHostFile, keyed(httptest.NewRequest(
 		http.MethodPost,
 		"/api/threads/"+created.Thread.ID+"/messages?key=dev-key",
 		strings.NewReader(`{"body":"must not fetch","file":{"download_url":"https://files.openai.example/download/token","file_id":"file_abc123"}}`),
-	))
+	)))
 	if structuredHostFile.Code != http.StatusBadRequest || len(store.Uploads) != 0 {
 		t.Fatalf("ordinary HTTP accepted host file: status=%d body=%s uploads=%#v", structuredHostFile.Code, structuredHostFile.Body.String(), store.Uploads)
 	}
@@ -121,7 +121,7 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	post := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/threads/"+created.Thread.ID+"/messages?key=dev-key", &body)
+	req := keyed(httptest.NewRequest(http.MethodPost, "/api/threads/"+created.Thread.ID+"/messages?key=dev-key", &body))
 	req.Header.Set("content-type", writer.FormDataContentType())
 	server.ServeHTTP(post, req)
 	if post.Code != http.StatusCreated {
@@ -153,19 +153,19 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	getMessage := httptest.NewRecorder()
-	server.ServeHTTP(getMessage, httptest.NewRequest(http.MethodGet, "/api/messages/"+posted.Message.ID+"?key=dev-key", nil))
+	server.ServeHTTP(getMessage, keyed(httptest.NewRequest(http.MethodGet, "/api/messages/"+posted.Message.ID+"?key=dev-key", nil)))
 	if getMessage.Code != http.StatusOK || !strings.Contains(getMessage.Body.String(), `"body":"hello with asset"`) || !strings.Contains(getMessage.Body.String(), `"file_name":"hello.txt"`) {
 		t.Fatalf("message get status=%d body=%s", getMessage.Code, getMessage.Body.String())
 	}
 
 	missingMessage := httptest.NewRecorder()
-	server.ServeHTTP(missingMessage, httptest.NewRequest(http.MethodGet, "/api/messages/msg_missing?key=dev-key", nil))
+	server.ServeHTTP(missingMessage, keyed(httptest.NewRequest(http.MethodGet, "/api/messages/msg_missing?key=dev-key", nil)))
 	if missingMessage.Code != http.StatusNotFound || !strings.Contains(missingMessage.Body.String(), `"code":"MESSAGE_NOT_FOUND"`) {
 		t.Fatalf("missing message status=%d body=%s", missingMessage.Code, missingMessage.Body.String())
 	}
 
 	download := httptest.NewRecorder()
-	server.ServeHTTP(download, httptest.NewRequest(http.MethodGet, "/api/assets/"+posted.Message.Assets[0].ID+"/download-url?key=dev-key&expires_in=9999", nil))
+	server.ServeHTTP(download, keyed(httptest.NewRequest(http.MethodGet, "/api/assets/"+posted.Message.Assets[0].ID+"/download-url?key=dev-key&expires_in=9999", nil)))
 	if download.Code != http.StatusOK {
 		t.Fatalf("download status = %d body=%s", download.Code, download.Body.String())
 	}
@@ -182,7 +182,7 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	search := httptest.NewRecorder()
-	server.ServeHTTP(search, httptest.NewRequest(http.MethodGet, "/api/threads?key=dev-key&query=asset&limit=5", nil))
+	server.ServeHTTP(search, keyed(httptest.NewRequest(http.MethodGet, "/api/threads?key=dev-key&query=asset&limit=5", nil)))
 	if search.Code != http.StatusOK {
 		t.Fatalf("search status = %d body=%s", search.Code, search.Body.String())
 	}
@@ -202,11 +202,11 @@ func TestThreadRoutesAndMultipartAsset(t *testing.T) {
 	}
 
 	missingPost := httptest.NewRecorder()
-	server.ServeHTTP(missingPost, httptest.NewRequest(
+	server.ServeHTTP(missingPost, keyed(httptest.NewRequest(
 		http.MethodPost,
 		"/api/threads/thr_missing/messages?key=dev-key",
 		strings.NewReader(`{"body":"bad thread"}`),
-	))
+	)))
 	if missingPost.Code != http.StatusNotFound {
 		t.Fatalf("missing post status = %d body=%s", missingPost.Code, missingPost.Body.String())
 	}
@@ -345,7 +345,7 @@ func TestHTTPUserPrivateThreadAndAssetIsolation(t *testing.T) {
 	}
 
 	createB := httptest.NewRecorder()
-	server.ServeHTTP(createB, httptest.NewRequest(http.MethodPost, "/api/threads?key="+keyB.Key, strings.NewReader(`{"title":"User B private needle"}`)))
+	server.ServeHTTP(createB, keyed(httptest.NewRequest(http.MethodPost, "/api/threads?key="+keyB.Key, strings.NewReader(`{"title":"User B private needle"}`))))
 	if createB.Code != http.StatusCreated {
 		t.Fatalf("createB status=%d body=%s", createB.Code, createB.Body.String())
 	}
@@ -485,7 +485,7 @@ func TestHTTPUserPrivateThreadAndAssetIsolation(t *testing.T) {
 		t.Fatalf("afterRevokeA status=%d body=%s", afterRevokeA.Code, afterRevokeA.Body.String())
 	}
 	stillB := httptest.NewRecorder()
-	server.ServeHTTP(stillB, httptest.NewRequest(http.MethodGet, "/api/threads?key="+keyB.Key, nil))
+	server.ServeHTTP(stillB, keyed(httptest.NewRequest(http.MethodGet, "/api/threads?key="+keyB.Key, nil)))
 	if stillB.Code != http.StatusOK {
 		t.Fatalf("stillB status=%d body=%s", stillB.Code, stillB.Body.String())
 	}
@@ -940,12 +940,12 @@ func TestAPIKeyScopesConstrainThreadAndAssetRoutes(t *testing.T) {
 	server := NewServer(config.Config{}, svc)
 
 	for label, req := range map[string]*http.Request{
-		"list":        httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(restrictedKey.Key), nil),
-		"get":         httptest.NewRequest(http.MethodGet, "/api/threads/"+thread.ID+"?key="+url.QueryEscape(restrictedKey.Key), nil),
-		"create":      httptest.NewRequest(http.MethodPost, "/api/threads?key="+url.QueryEscape(restrictedKey.Key), strings.NewReader(`{"title":"Nope"}`)),
-		"post":        httptest.NewRequest(http.MethodPost, "/api/threads/"+thread.ID+"/messages?key="+url.QueryEscape(restrictedKey.Key), strings.NewReader(`{"body":"nope"}`)),
-		"upload":      httptest.NewRequest(http.MethodPost, "/api/threads/"+thread.ID+"/uploads?key="+url.QueryEscape(restrictedKey.Key), strings.NewReader(`{"files":[{"file_name":"asset.txt"}]}`)),
-		"downloadURL": httptest.NewRequest(http.MethodGet, "/api/assets/"+message.Assets[0].ID+"/download-url?key="+url.QueryEscape(restrictedKey.Key), nil),
+		"list":        keyed(httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(restrictedKey.Key), nil)),
+		"get":         keyed(httptest.NewRequest(http.MethodGet, "/api/threads/"+thread.ID+"?key="+url.QueryEscape(restrictedKey.Key), nil)),
+		"create":      keyed(httptest.NewRequest(http.MethodPost, "/api/threads?key="+url.QueryEscape(restrictedKey.Key), strings.NewReader(`{"title":"Nope"}`))),
+		"post":        keyed(httptest.NewRequest(http.MethodPost, "/api/threads/"+thread.ID+"/messages?key="+url.QueryEscape(restrictedKey.Key), strings.NewReader(`{"body":"nope"}`))),
+		"upload":      keyed(httptest.NewRequest(http.MethodPost, "/api/threads/"+thread.ID+"/uploads?key="+url.QueryEscape(restrictedKey.Key), strings.NewReader(`{"files":[{"file_name":"asset.txt"}]}`))),
+		"downloadURL": keyed(httptest.NewRequest(http.MethodGet, "/api/assets/"+message.Assets[0].ID+"/download-url?key="+url.QueryEscape(restrictedKey.Key), nil)),
 	} {
 		recorder := httptest.NewRecorder()
 		server.ServeHTTP(recorder, req)
@@ -955,28 +955,28 @@ func TestAPIKeyScopesConstrainThreadAndAssetRoutes(t *testing.T) {
 	}
 
 	viewerThreadOnly := httptest.NewRecorder()
-	server.ServeHTTP(viewerThreadOnly, httptest.NewRequest(http.MethodGet, "/api/threads/"+thread.ID+"/view?key="+url.QueryEscape(threadReadKey.Key), nil))
+	server.ServeHTTP(viewerThreadOnly, keyed(httptest.NewRequest(http.MethodGet, "/api/threads/"+thread.ID+"/view?key="+url.QueryEscape(threadReadKey.Key), nil)))
 	if viewerThreadOnly.Code != http.StatusForbidden {
 		t.Fatalf("thread-read-only viewer status=%d body=%s", viewerThreadOnly.Code, viewerThreadOnly.Body.String())
 	}
 
 	list := httptest.NewRecorder()
-	server.ServeHTTP(list, httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(scopedKey.Key), nil))
+	server.ServeHTTP(list, keyed(httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(scopedKey.Key), nil)))
 	if list.Code != http.StatusOK {
 		t.Fatalf("scoped list status=%d body=%s", list.Code, list.Body.String())
 	}
 	post := httptest.NewRecorder()
-	server.ServeHTTP(post, httptest.NewRequest(http.MethodPost, "/api/threads/"+thread.ID+"/messages?key="+url.QueryEscape(scopedKey.Key), strings.NewReader(`{"body":"ok"}`)))
+	server.ServeHTTP(post, keyed(httptest.NewRequest(http.MethodPost, "/api/threads/"+thread.ID+"/messages?key="+url.QueryEscape(scopedKey.Key), strings.NewReader(`{"body":"ok"}`))))
 	if post.Code != http.StatusCreated {
 		t.Fatalf("scoped post status=%d body=%s", post.Code, post.Body.String())
 	}
 	downloadURL := httptest.NewRecorder()
-	server.ServeHTTP(downloadURL, httptest.NewRequest(http.MethodGet, "/api/assets/"+message.Assets[0].ID+"/download-url?key="+url.QueryEscape(scopedKey.Key), nil))
+	server.ServeHTTP(downloadURL, keyed(httptest.NewRequest(http.MethodGet, "/api/assets/"+message.Assets[0].ID+"/download-url?key="+url.QueryEscape(scopedKey.Key), nil)))
 	if downloadURL.Code != http.StatusOK {
 		t.Fatalf("scoped download-url status=%d body=%s", downloadURL.Code, downloadURL.Body.String())
 	}
 	viewerScoped := httptest.NewRecorder()
-	server.ServeHTTP(viewerScoped, httptest.NewRequest(http.MethodGet, "/api/threads/"+thread.ID+"/view?key="+url.QueryEscape(scopedKey.Key), nil))
+	server.ServeHTTP(viewerScoped, keyed(httptest.NewRequest(http.MethodGet, "/api/threads/"+thread.ID+"/view?key="+url.QueryEscape(scopedKey.Key), nil)))
 	if viewerScoped.Code != http.StatusOK {
 		t.Fatalf("scoped viewer status=%d body=%s", viewerScoped.Code, viewerScoped.Body.String())
 	}
@@ -1037,7 +1037,7 @@ func TestThreadListAndSearchExposeStableContinuationPages(t *testing.T) {
 			path += "&cursor=" + url.QueryEscape(cursor)
 		}
 		response := httptest.NewRecorder()
-		server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		server.ServeHTTP(response, keyed(httptest.NewRequest(http.MethodGet, path, nil)))
 		if response.Code != http.StatusOK {
 			t.Fatalf("page status=%d body=%s", response.Code, response.Body.String())
 		}
@@ -1108,7 +1108,7 @@ func TestThreadListAndSearchExposeStableContinuationPages(t *testing.T) {
 	}
 
 	invalid := httptest.NewRecorder()
-	server.ServeHTTP(invalid, httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(key.Key)+"&cursor=not-valid!", nil))
+	server.ServeHTTP(invalid, keyed(httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(key.Key)+"&cursor=not-valid!", nil)))
 	if invalid.Code != http.StatusBadRequest || !strings.Contains(invalid.Body.String(), `"code":"INVALID_ARGUMENT"`) || !strings.Contains(invalid.Body.String(), "cursor is invalid") {
 		t.Fatalf("invalid cursor status=%d body=%s", invalid.Code, invalid.Body.String())
 	}

@@ -76,8 +76,8 @@ test("configuration and URL construction keep auth explicit and path-safe", () =
   assert.equal(url.pathname, "/root/api/threads");
   assert.equal(url.searchParams.get("filter"), "team");
   assert.equal(url.searchParams.get("team"), "platform");
-  assert.equal(url.searchParams.get("key"), "raycast-secret");
-  assert.equal(client.url("api/health", { authenticated: false }).searchParams.has("key"), false);
+  assert.equal(url.searchParams.has("key"), false);
+  assert.equal(client.url("api/health").searchParams.has("key"), false);
   assert.equal(client.dashboardThreadUrl("thr one"), "https://agentbox.example/root/threads/thr%20one");
   assert.equal(client.experimentalIosPwaThreadUrl("thr one"), "webapp://agentbox.example/root/threads/thr%20one");
   assert.equal(client.experimentalIosPwaThreadUrl("thr/with?query"), "webapp://agentbox.example/root/threads/thr%2Fwith%3Fquery");
@@ -85,9 +85,11 @@ test("configuration and URL construction keep auth explicit and path-safe", () =
 
 test("auth and caller-team DTOs contain user metadata without tenant assumptions", async () => {
   const requests: URL[] = [];
-  const client = new AgentboxClient({ baseUrl: "https://agentbox.example", apiKey: "secret" }, async (input) => {
+  const authorizations: Array<string | null> = [];
+  const client = new AgentboxClient({ baseUrl: "https://agentbox.example", apiKey: "secret" }, async (input, init) => {
     const url = new URL(String(input));
     requests.push(url);
+    authorizations.push(new Headers(init?.headers).get("authorization"));
     if (url.pathname === "/api/auth/me") {
       return json({
         auth: {
@@ -120,7 +122,8 @@ test("auth and caller-team DTOs contain user metadata without tenant assumptions
     (await client.listTeams()).map((team) => team.slug),
     ["platform"],
   );
-  assert.ok(requests.every((url) => url.searchParams.get("key") === "secret"));
+  assert.ok(requests.every((url) => !url.searchParams.has("key")));
+  assert.ok(authorizations.every((authorization) => authorization === "Bearer secret"));
 });
 
 test("all five filters and search traverse opaque continuation pages without duplicates", async () => {
@@ -434,7 +437,8 @@ test("create, post, and signed-download methods use the final envelopes", async 
   const download = await client.getAssetDownloadUrl("asset_1", 600);
   assert.equal(download.download_url, "https://r2.example/download");
   assert.equal(calls[2].url.searchParams.get("expires_in"), "600");
-  assert.equal(calls[2].url.searchParams.get("key"), "secret");
+  assert.equal(calls[2].url.searchParams.has("key"), false);
+  assert.equal(new Headers(calls[2].init?.headers).get("authorization"), "Bearer secret");
 
   const unavailable = new AgentboxClient({ baseUrl: "https://agentbox.example", apiKey: "secret" }, async () =>
     json({ available: false, asset_id: "asset_missing", unavailable_reason: "Stored object is missing." }),
@@ -473,7 +477,8 @@ test("batch upload validates response safety, metadata, ordering, and external P
       return new Response(null, { status: 200 });
     }
     assert.equal(url.pathname, "/api/threads/thr_upload/uploads");
-    assert.equal(url.searchParams.get("key"), "secret");
+    assert.equal(url.searchParams.has("key"), false);
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer secret");
     assert.deepEqual(JSON.parse(String(init?.body)), { files });
     return json({ uploads }, 201);
   });

@@ -373,11 +373,7 @@ func (r *Runner) endpoint(path string, profileName string) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	resolved := parsed.ResolveReference(endpoint)
-	query := resolved.Query()
-	query.Set("key", cfg.APIKey)
-	resolved.RawQuery = query.Encode()
-	return resolved, nil
+	return parsed.ResolveReference(endpoint), nil
 }
 
 // mcpURL is the profile deployment's MCP endpoint. It carries no credential:
@@ -399,12 +395,19 @@ func (r *Runner) request(path string, method string, body io.Reader, headers map
 	if err != nil {
 		return err
 	}
+	cfg, err := r.runtimeConfig(profileName)
+	if err != nil {
+		return err
+	}
 	req, err := http.NewRequest(method, endpoint.String(), body)
 	if err != nil {
 		return err
 	}
 	for key, value := range headers {
 		req.Header.Set(key, value)
+	}
+	if cfg.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 	}
 	if maintenanceKey := strings.TrimSpace(os.Getenv("AGENTBOX_MAINTENANCE_BYPASS_KEY")); maintenanceKey != "" {
 		req.Header.Set("x-agentbox-maintenance-key", maintenanceKey)

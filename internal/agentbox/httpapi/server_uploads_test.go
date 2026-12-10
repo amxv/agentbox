@@ -97,7 +97,7 @@ func TestDirectUploadIntentAndFinalize(t *testing.T) {
 	server := NewServer(config.Config{}, svc)
 
 	create := httptest.NewRecorder()
-	server.ServeHTTP(create, httptest.NewRequest(http.MethodPost, "/api/threads?key=user-key", strings.NewReader(`{"title":"Uploads"}`)))
+	server.ServeHTTP(create, keyed(httptest.NewRequest(http.MethodPost, "/api/threads?key=user-key", strings.NewReader(`{"title":"Uploads"}`))))
 	if create.Code != http.StatusCreated {
 		t.Fatalf("create status = %d body=%s", create.Code, create.Body.String())
 	}
@@ -111,7 +111,7 @@ func TestDirectUploadIntentAndFinalize(t *testing.T) {
 	}
 
 	intent := httptest.NewRecorder()
-	server.ServeHTTP(intent, httptest.NewRequest(http.MethodPost, "/api/threads/"+created.Thread.ID+"/uploads?key=user-key", strings.NewReader(`{"files":[{"file_name":"note.md","mime_type":"text/markdown","size_bytes":12,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}`)))
+	server.ServeHTTP(intent, keyed(httptest.NewRequest(http.MethodPost, "/api/threads/"+created.Thread.ID+"/uploads?key=user-key", strings.NewReader(`{"files":[{"file_name":"note.md","mime_type":"text/markdown","size_bytes":12,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}`))))
 	if intent.Code != http.StatusCreated {
 		t.Fatalf("intent status = %d body=%s", intent.Code, intent.Body.String())
 	}
@@ -136,7 +136,7 @@ func TestDirectUploadIntentAndFinalize(t *testing.T) {
 
 	postBody := `{"body":"attached","uploaded_assets":[{"upload_id":"` + intentPayload.Uploads[0].UploadID + `"}]}`
 	post := httptest.NewRecorder()
-	server.ServeHTTP(post, httptest.NewRequest(http.MethodPost, "/api/threads/"+created.Thread.ID+"/messages?key=user-key", strings.NewReader(postBody)))
+	server.ServeHTTP(post, keyed(httptest.NewRequest(http.MethodPost, "/api/threads/"+created.Thread.ID+"/messages?key=user-key", strings.NewReader(postBody))))
 	if post.Code != http.StatusCreated {
 		t.Fatalf("post status = %d body=%s", post.Code, post.Body.String())
 	}

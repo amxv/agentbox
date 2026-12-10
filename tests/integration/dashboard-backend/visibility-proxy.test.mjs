@@ -40,9 +40,10 @@ async function readFixture(stream) {
 }
 
 function request(method, body, threadID = fixture.thread_id, extraHeaders = {}) {
-  return new Request(`https://dashboard.example/api/threads/${encodeURIComponent(threadID)}/visibility?key=${encodeURIComponent(fixture.api_key)}`, {
+  return new Request(`https://dashboard.example/api/threads/${encodeURIComponent(threadID)}/visibility`, {
     method,
     headers: {
+      authorization: `Bearer ${fixture.api_key}`,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...extraHeaders
     },

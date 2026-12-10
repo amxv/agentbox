@@ -134,7 +134,7 @@ func TestMaintenanceModeBlocksProductRoutesButAllowsOperationalPathsAndExplicitB
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownerKeyRequest := httptest.NewRequest(http.MethodGet, "/api/owner/users?key="+url.QueryEscape(ownerKey.Key), nil)
+	ownerKeyRequest := keyed(httptest.NewRequest(http.MethodGet, "/api/owner/users?key="+url.QueryEscape(ownerKey.Key), nil))
 	ownerKeyResponse := httptest.NewRecorder()
 	server.ServeHTTP(ownerKeyResponse, ownerKeyRequest)
 	if ownerKeyResponse.Code != http.StatusServiceUnavailable {
@@ -204,4 +204,16 @@ func testUser(_ string, userID string, email string, displayName string, _ strin
 func dbHashForTest(value string) string {
 	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:])
+}
+
+// keyed moves a test request's ?key= credential into the Authorization header,
+// the only place the API reads credentials from.
+func keyed(request *http.Request) *http.Request {
+	query := request.URL.Query()
+	if key := query.Get("key"); key != "" {
+		query.Del("key")
+		request.URL.RawQuery = query.Encode()
+		request.Header.Set("Authorization", "Bearer "+key)
+	}
+	return request
 }
