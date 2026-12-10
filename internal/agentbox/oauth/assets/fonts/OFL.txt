@@ -1,0 +1,7 @@
+The fonts in this directory are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org):
+
+- Host Grotesk, Copyright 2024 The Host Grotesk Project Authors
+- Hedvig Letters Serif, Copyright 2023 The Hedvig Letters Project Authors
+- Fragment Mono, Copyright 2022 The Fragment Mono Project Authors
+
+They are the latin subsets served by Google Fonts, bundled so keymaster's pages load nothing from another origin.

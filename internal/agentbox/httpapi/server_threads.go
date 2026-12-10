@@ -11,6 +11,7 @@ import (
 	"agentbox/internal/agentbox/auth"
 	"agentbox/internal/agentbox/config"
 	"agentbox/internal/agentbox/mcpserver"
+	"agentbox/internal/agentbox/oauth"
 	"agentbox/internal/agentbox/service"
 	"agentbox/internal/agentbox/types"
 	"agentbox/internal/agentbox/validate"
@@ -416,7 +417,7 @@ func (s *Server) threadView(w http.ResponseWriter, r *http.Request, threadID str
 	if !ok {
 		return
 	}
-	if authContext.SubjectType == types.AuthSubjectAPIKey && len(authContext.Scopes) > 0 && !hasScope(*authContext, "assets:read") {
+	if (authContext.SubjectType == types.AuthSubjectAPIKey || authContext.SubjectType == types.AuthSubjectOAuth) && len(authContext.Scopes) > 0 && !hasScope(*authContext, "assets:read") {
 		writeCodedError(w, http.StatusForbidden, "PERMISSION_DENIED", "assets:read scope is required.")
 		return
 	}
@@ -439,13 +440,24 @@ func (s *Server) mcpHandler() http.Handler {
 			writeError(w, http.StatusForbidden, "Forbidden origin")
 			return
 		}
-		authContext, err := s.service.AuthenticateAPIKey(r.Context(), authSecretFromRequest(r))
+		secret := bearerSecret(r)
+		if secret == "" {
+			s.mcpUnauthorized(w, false)
+			return
+		}
+		var authContext *types.AuthContext
+		var err error
+		if strings.HasPrefix(secret, oauth.AccessTokenPrefix) {
+			authContext, err = s.service.AuthenticateOAuthAccessToken(r.Context(), secret, s.oauth.Resource())
+		} else {
+			authContext, err = s.service.AuthenticateAPIKey(r.Context(), secret)
+		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		if authContext == nil {
-			writeError(w, http.StatusUnauthorized, "Unauthorized")
+			s.mcpUnauthorized(w, true)
 			return
 		}
 		if len(authContext.Scopes) > 0 && !hasScope(*authContext, "mcp:use") {

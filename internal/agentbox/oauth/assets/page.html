@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>{{.Title}} · {{.ServiceName}}</title>
+<link rel="icon" href="/api/oauth/assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/api/oauth/assets/app.css">
+</head>
+<body>
+<div class="page">
+  <header class="header">
+    <a class="brand" href="/threads" aria-label="{{.ServiceName}} home"><img class="mark" src="/api/oauth/assets/icon.svg" alt=""><span>{{.ServiceName}}</span></a>
+    {{if .User.UserID}}<nav class="nav" aria-label="Account"><span class="meta">{{.User.DisplayName}}{{if .User.Email}} · {{.User.Email}}{{end}}</span></nav>{{end}}
+  </header>
+
+  <main class="main main-{{.Page}}">
+    <div class="column">
+{{if eq .Page "consent"}}
+      <p class="eyebrow">Connection request</p>
+      <h1>Allow {{.Request.ClientName}} to use your {{.ServiceName}}?</h1>
+      <p class="lede">{{.Request.ClientName}} will be able to read and post to your threads through {{.ServiceName}}'s MCP tools, as you. Access renews while it is in use, and you can revoke it at any time from your API keys page.</p>
+      <dl class="facts">
+        <div><dt>Application</dt><dd>{{.Request.ClientName}}<span class="mono">{{.Request.ClientID}}</span></dd></div>
+        <div><dt>Server</dt><dd>{{.ServiceName}} MCP<span class="mono">{{.Resource}}</span></dd></div>
+        <div><dt>Returns to</dt><dd><span class="mono">{{.Request.RedirectURI}}{{if .Loopback}} (an app on this device){{end}}</span></dd></div>
+      </dl>
+      <form action="/api/oauth/authorize" method="post">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <input type="hidden" name="request" value="{{.Query}}">
+        <div class="actions">
+          <button class="button" name="decision" value="approve">Approve</button>
+          <button class="button button-quiet" name="decision" value="deny">Deny</button>
+        </div>
+      </form>
+      <p class="note">Signed in as the wrong account? <a href="/login">Switch accounts</a>, then start the connection again from your assistant.</p>
+{{end}}
+
+{{if eq .Page "error"}}
+      <p class="eyebrow">Connection request</p>
+      <h1>{{.Title}}</h1>
+      <p class="lede">{{.Message}}</p>
+{{end}}
+    </div>
+  </main>
+
+  <footer class="footer">{{.ServiceName}} · sign-in for MCP assistants</footer>
+</div>
+</body>
+</html>

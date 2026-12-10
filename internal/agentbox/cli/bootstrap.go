@@ -50,15 +50,11 @@ func (r *Runner) runConnect(args []string, profileName string) error {
 	if err := parseFlags(fs, args[1:]); err != nil {
 		return err
 	}
-	key, err := r.createProfileAPIKey(profileName, "chatgpt", "chatgpt")
-	if err != nil {
-		return err
-	}
 	cfg, err := r.runtimeConfig(profileName)
 	if err != nil {
 		return err
 	}
-	endpoint, err := endpointWithKey(cfg.BaseURL, "/api/mcp", key.Secret)
+	endpoint, err := r.mcpURL(profileName)
 	if err != nil {
 		return err
 	}
@@ -67,24 +63,19 @@ func (r *Runner) runConnect(args []string, profileName string) error {
 		"Go to Apps -> Advanced settings.",
 		"Turn on developer mode.",
 		"Choose Create app.",
-		"Select no auth.",
-		"Paste the MCP URL.",
+		"Paste the MCP URL and select OAuth. Leave the client ID and secret empty.",
+		"Sign in to Agentbox when ChatGPT opens it, then click Approve.",
 	}
 	if *jsonOut {
 		return printJSON(r.Stdout, map[string]any{
-			"profile":        cfg.ProfileName,
-			"source":         cfg.Source,
-			"key_name":       key.Name,
-			"key_masked":     key.KeyMasked,
-			"mcp_url":        endpoint.String(),
-			"mcp_url_masked": profiles.SanitizeURL(endpoint.String()),
-			"steps":          steps,
+			"profile": cfg.ProfileName,
+			"source":  cfg.Source,
+			"mcp_url": endpoint,
+			"steps":   steps,
 		})
 	}
 	fmt.Fprintf(r.Stdout, "Profile: %s (%s)\n", cfg.ProfileName, cfg.Source)
-
-	fmt.Fprintf(r.Stdout, "Created ChatGPT API key %q. Store this secret now: %s\n", key.Name, key.Secret)
-	fmt.Fprintf(r.Stdout, "MCP URL: %s\n\n", endpoint.String())
+	fmt.Fprintf(r.Stdout, "MCP URL: %s\n\n", endpoint)
 	printNumberedSteps(r.Stdout, "ChatGPT setup:", steps)
 	return nil
 }

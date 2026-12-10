@@ -12,8 +12,8 @@ func TestLoadEmbeddedMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-if len(migrations) != 25 {
-t.Fatalf("migration count = %d, want 25", len(migrations))
+	if len(migrations) != 26 {
+		t.Fatalf("migration count = %d, want 26", len(migrations))
 	}
 	for index, migration := range migrations {
 		wantVersion := fmt.Sprintf("%04d", index+1)

@@ -13,6 +13,7 @@ import (
 	"agentbox/internal/agentbox/auth"
 	"agentbox/internal/agentbox/config"
 	"agentbox/internal/agentbox/messageformat"
+	"agentbox/internal/agentbox/oauth"
 	"agentbox/internal/agentbox/service"
 	"agentbox/internal/agentbox/types"
 )
@@ -21,6 +22,7 @@ type Server struct {
 	cfg     config.Config
 	service *service.Service
 	mux     *http.ServeMux
+	oauth   *oauth.Server
 }
 
 func NewServer(cfg config.Config, svc *service.Service) *Server {
@@ -29,6 +31,17 @@ func NewServer(cfg config.Config, svc *service.Service) *Server {
 		service: svc,
 		mux:     http.NewServeMux(),
 	}
+	// OAuth signs users in on the dashboard origin, so it needs that origin
+	// configured; without it the MCP endpoint accepts API keys only.
+	issuer, err := cfg.TrustedAppPublicURL()
+	if err != nil {
+		issuer = ""
+	}
+	var store oauth.Store
+	if svc != nil {
+		store = svc.OAuthStore()
+	}
+	server.oauth = oauth.New(oauth.Config{Issuer: issuer, ServiceName: "Agentbox", DCRRedirectHosts: cfg.OAuthDCRRedirectHosts}, store, server.oauthSession)
 	server.routes()
 	return server
 }
@@ -111,6 +124,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/public/threads/", s.publicThreadSubroutes)
 	s.mux.HandleFunc("/api/assets/", s.assetSubroutes)
 	s.mux.Handle("/api/mcp", s.mcpHandler())
+	s.mux.HandleFunc("/api/oauth/grants", s.oauthGrants)
+	s.mux.HandleFunc("/api/oauth/grants/", s.oauthGrant)
+	s.mux.Handle(oauth.BasePath, s.oauth)
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
@@ -244,15 +260,25 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
+// authSecretFromRequest reads the REST API credential: an Authorization:
+// Bearer header, or the ?key= query that released CLI and Raycast builds
+// still send. The MCP endpoint never reads the query; see bearerSecret.
 func authSecretFromRequest(r *http.Request) string {
-	if bearer := strings.TrimSpace(r.Header.Get("authorization")); bearer != "" {
-		if strings.HasPrefix(strings.ToLower(bearer), "bearer ") {
-			if secret := strings.TrimSpace(bearer[len("Bearer "):]); secret != "" {
-				return secret
-			}
-		}
+	if secret := bearerSecret(r); secret != "" {
+		return secret
 	}
 	return strings.TrimSpace(r.URL.Query().Get("key"))
+}
+
+// bearerSecret reads only an Authorization: Bearer credential. Secrets in URLs
+// leak into logs, histories, and referrers.
+func bearerSecret(r *http.Request) string {
+	if bearer := strings.TrimSpace(r.Header.Get("authorization")); bearer != "" {
+		if strings.HasPrefix(strings.ToLower(bearer), "bearer ") {
+			return strings.TrimSpace(bearer[len("Bearer "):])
+		}
+	}
+	return ""
 }
 
 func apiKeyResponse(key types.APIKey) map[string]any {

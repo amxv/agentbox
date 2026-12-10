@@ -8,6 +8,16 @@ const nextConfig: NextConfig = {
       {
         source: "/share/:token.md",
         destination: "/share/:token/markdown"
+      },
+      // OAuth discovery for MCP assistants (RFC 8414 and RFC 9728). The Go
+      // backend serves both documents under /api/oauth.
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: "/api/oauth/authorization-server"
+      },
+      {
+        source: "/.well-known/oauth-protected-resource/:path*",
+        destination: "/api/oauth/protected-resource"
       }
     ];
     if (!backendUrl) return routes;

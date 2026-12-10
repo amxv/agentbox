@@ -65,6 +65,14 @@ func (s *Service) CreateOnboardingConnection(ctx context.Context, auth types.Aut
 	if baseURL == "" {
 		return OnboardingConnectionResult{}, CodedError{Code: "INVALID_ARGUMENT", Message: "deployment base URL is required."}
 	}
+	if connector == "chatgpt" || connector == "claude" {
+		// Remote assistants sign in with OAuth: nothing secret is created here.
+		state, err := s.repo.GetOnboardingState(ctx, auth.UserID)
+		if err != nil {
+			return OnboardingConnectionResult{}, err
+		}
+		return OnboardingConnectionResult{Connector: connector, State: state, MCPURL: baseURL + "/api/mcp", Instructions: oauthConnectorInstructions(connector)}, nil
+	}
 	secret, err := generateSecret()
 	if err != nil {
 		return OnboardingConnectionResult{}, err
@@ -87,26 +95,8 @@ func (s *Service) CreateOnboardingConnection(ctx context.Context, auth types.Aut
 		return OnboardingConnectionResult{}, err
 	}
 	credential.Key = secret
-	result := OnboardingConnectionResult{Connector: connector, Credential: credential, State: state}
+	result := OnboardingConnectionResult{Connector: connector, Credential: &credential, State: state}
 	switch connector {
-	case "chatgpt":
-		result.MCPURL, err = mcpURLWithSecret(baseURL, secret)
-		result.Instructions = []string{
-			"Open ChatGPT settings and go to Apps & Connectors, then Advanced settings.",
-			"Create a custom remote MCP connector and paste the complete URL below.",
-			"Choose no authentication. The credential is already carried in the URL query string.",
-			"Save the connector, then ask ChatGPT to list your AgentBox threads as a connection test.",
-			"After connector schema changes, refresh or recreate the connector and run Scan Tools when available.",
-			"To test attachments, create a ChatGPT file artifact and ask it to attach the file you just created; do not supply a file ID, path, or URL.",
-		}
-	case "claude":
-		result.MCPURL, err = mcpURLWithSecret(baseURL, secret)
-		result.Instructions = []string{
-			"Open Claude's connector or integrations settings and add a custom remote MCP server.",
-			"Paste the complete URL below without adding a separate authorization header.",
-			"Name the connector AgentBox and finish the connection flow.",
-			"Ask Claude to list your AgentBox threads as a connection test.",
-		}
 	case "local":
 		result.ProfileCommand = localProfileCommand(baseURL, secret, auth.UserID, credential.Name)
 		result.SetupPrompt = localAgentSetupPrompt(baseURL, secret, auth.UserID, credential.Name)

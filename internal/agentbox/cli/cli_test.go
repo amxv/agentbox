@@ -173,7 +173,7 @@ func TestCLIRequiresEnvOrProfileWithActionableMessage(t *testing.T) {
 	}
 }
 
-func TestCLIMCPURLPrintsFullKeyURL(t *testing.T) {
+func TestCLIMCPURLPrintsPlainURL(t *testing.T) {
 	t.Setenv("AGENTBOX_CONFIG_DIR", t.TempDir())
 	server := newTestServer(t)
 	defer server.Close()
@@ -190,7 +190,7 @@ func TestCLIMCPURLPrintsFullKeyURL(t *testing.T) {
 	if code := runner.Run([]string{"mcp-url"}); code != 0 {
 		t.Fatalf("mcp-url failed: code=%d stderr=%s", code, stderr.String())
 	}
-	want := server.URL + "/api/mcp?key=dev-key"
+	want := server.URL + "/api/mcp"
 	if got := strings.TrimSpace(out.String()); got != want {
 		t.Fatalf("mcp-url output = %q, want %q", got, want)
 	}
@@ -203,7 +203,7 @@ func TestCLIMCPURLPrintsFullKeyURL(t *testing.T) {
 	if !strings.Contains(out.String(), `"mcp_url": "`+want+`"`) || !strings.Contains(out.String(), `"profile": "local"`) {
 		t.Fatalf("mcp-url json output = %s", out.String())
 	}
-	if !strings.Contains(out.String(), `"mcp_url_masked"`) || !strings.Contains(out.String(), `"auth"`) {
+	if strings.Contains(out.String(), "key=") || !strings.Contains(out.String(), `"auth"`) {
 		t.Fatalf("mcp-url json missing diagnostics = %s", out.String())
 	}
 }
@@ -990,10 +990,10 @@ func TestCLIConnectChatGPTPrintsMCPInstructions(t *testing.T) {
 		t.Fatalf("connect chatgpt failed: code=%d stderr=%s", code, stderr.String())
 	}
 	output := out.String()
-	if !strings.Contains(output, "Created ChatGPT API key \"chatgpt\"") || !strings.Contains(output, server.URL+"/api/mcp?key=") || strings.Contains(output, server.URL+"/api/mcp?key=dev-key") {
+	if !strings.Contains(output, "MCP URL: "+server.URL+"/api/mcp\n") || strings.Contains(output, "key=") || strings.Contains(output, "API key") {
 		t.Fatalf("connect output missing mcp url: %s", output)
 	}
-	if !strings.Contains(output, "Apps -> Advanced settings") || !strings.Contains(output, "Select no auth") {
+	if !strings.Contains(output, "Apps -> Advanced settings") || !strings.Contains(output, "select OAuth") {
 		t.Fatalf("connect output missing ChatGPT instructions: %s", output)
 	}
 }

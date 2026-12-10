@@ -154,16 +154,19 @@ func (s *Server) onboardingConnector(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{
+	response := map[string]any{
 		"connector":       result.Connector,
-		"credential":      apiKeyResponse(result.Credential),
 		"onboarding":      result.State,
 		"mcp_url":         result.MCPURL,
 		"profile_command": result.ProfileCommand,
 		"setup_prompt":    result.SetupPrompt,
 		"raycast_setup":   result.RaycastSetup,
 		"instructions":    result.Instructions,
-	})
+	}
+	if result.Credential != nil {
+		response["credential"] = apiKeyResponse(*result.Credential)
+	}
+	writeJSON(w, http.StatusCreated, response)
 }
 
 func (s *Server) key(w http.ResponseWriter, r *http.Request) {

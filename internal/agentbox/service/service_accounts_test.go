@@ -598,14 +598,12 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if chatgpt.Credential.Name != "ChatGPT" || chatgpt.Credential.Key == "" || !strings.Contains(chatgpt.MCPURL, "/api/mcp?key=") || len(chatgpt.State.Steps) != 1 || chatgpt.State.DismissedAt != nil {
+	// Remote assistants sign in with OAuth: no credential, a plain MCP URL.
+	if chatgpt.Credential != nil || chatgpt.MCPURL != "https://agentbox.example/api/mcp" || len(chatgpt.State.Steps) != 0 || len(chatgpt.Instructions) == 0 {
 		t.Fatalf("chatgpt connection=%#v", chatgpt)
 	}
-	if chatgpt.State.Steps[0].Credential == nil || chatgpt.State.Steps[0].Credential.Key != "" {
-		t.Fatalf("persisted onboarding state exposed secret: %#v", chatgpt.State)
-	}
-	if _, err := svc.CreateOnboardingConnection(context.Background(), browser, "chatgpt", "https://agentbox.example", false); !hasCodedError(err, "ONBOARDING_CREDENTIAL_EXISTS") {
-		t.Fatalf("duplicate initial connector did not require rotation: %v", err)
+	if again, err := svc.CreateOnboardingConnection(context.Background(), browser, "chatgpt", "https://agentbox.example", false); err != nil || again.Credential != nil {
+		t.Fatalf("repeating the OAuth connector instructions failed: %#v %v", again, err)
 	}
 
 	raycast, err := svc.CreateOnboardingConnection(context.Background(), browser, "raycast", "https://agentbox.example", false)
@@ -620,7 +618,13 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	connectorSecrets := []string{chatgpt.Credential.Key, claude.Credential.Key, local.Credential.Key, raycast.Credential.Key}
+	if claude.Credential != nil || claude.MCPURL != "https://agentbox.example/api/mcp" {
+		t.Fatalf("claude connection=%#v", claude)
+	}
+	if _, err := svc.CreateOnboardingConnection(context.Background(), browser, "local", "https://agentbox.example", false); !hasCodedError(err, "ONBOARDING_CREDENTIAL_EXISTS") {
+		t.Fatalf("duplicate initial connector did not require rotation: %v", err)
+	}
+	connectorSecrets := []string{local.Credential.Key, raycast.Credential.Key}
 	seenSecrets := map[string]bool{}
 	for _, secret := range connectorSecrets {
 		if secret == "" || seenSecrets[secret] {
@@ -637,7 +641,7 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 	if got := strings.Join(raycast.Credential.Scopes, ","); got != "threads:read,threads:write,assets:read,assets:write" || strings.Contains(got, "mcp:use") {
 		t.Fatalf("raycast scopes=%q", got)
 	}
-	if got := []string{local.State.Steps[0].Connector, local.State.Steps[1].Connector, local.State.Steps[2].Connector, local.State.Steps[3].Connector}; strings.Join(got, ",") != "chatgpt,claude,local,raycast" {
+	if got := []string{local.State.Steps[0].Connector, local.State.Steps[1].Connector}; len(local.State.Steps) != 2 || strings.Join(got, ",") != "local,raycast" {
 		t.Fatalf("onboarding connector order=%v", got)
 	}
 
@@ -645,8 +649,8 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	secrets := []string{chatgpt.Credential.Key, claude.Credential.Key, local.Credential.Key, raycast.Credential.Key}
-	expectedActors := []string{"ChatGPT", "Claude", "Local CLI", "Raycast"}
+	secrets := []string{local.Credential.Key, raycast.Credential.Key}
+	expectedActors := []string{"Local CLI", "Raycast"}
 	for index, secret := range secrets {
 		authContext, err := svc.AuthenticateAPIKey(context.Background(), secret)
 		if err != nil || authContext == nil {
@@ -709,18 +713,18 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 		t.Fatalf("Raycast visibility read failed: %v", err)
 	}
 
-	rotated, err := svc.CreateOnboardingConnection(context.Background(), browser, "chatgpt", "https://agentbox.example", true)
+	rotated, err := svc.CreateOnboardingConnection(context.Background(), browser, "local", "https://agentbox.example", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rotated.Credential.ID != chatgpt.Credential.ID || rotated.Credential.Key == chatgpt.Credential.Key {
-		t.Fatalf("chatgpt rotation=%#v original=%#v", rotated.Credential, chatgpt.Credential)
+	if rotated.Credential.ID != local.Credential.ID || rotated.Credential.Key == local.Credential.Key {
+		t.Fatalf("local rotation=%#v original=%#v", rotated.Credential, local.Credential)
 	}
-	if oldAuth, err := svc.AuthenticateAPIKey(context.Background(), chatgpt.Credential.Key); err != nil || oldAuth != nil {
+	if oldAuth, err := svc.AuthenticateAPIKey(context.Background(), local.Credential.Key); err != nil || oldAuth != nil {
 		t.Fatalf("rotated secret remained active: auth=%#v err=%v", oldAuth, err)
 	}
-	if claudeAuth, err := svc.AuthenticateAPIKey(context.Background(), claude.Credential.Key); err != nil || claudeAuth == nil || claudeAuth.ActorName != "Claude" {
-		t.Fatalf("rotating ChatGPT affected Claude: auth=%#v err=%v", claudeAuth, err)
+	if raycastAuth, err := svc.AuthenticateAPIKey(context.Background(), raycast.Credential.Key); err != nil || raycastAuth == nil || raycastAuth.ActorName != "Raycast" {
+		t.Fatalf("rotating Local CLI affected Raycast: auth=%#v err=%v", raycastAuth, err)
 	}
 
 	rotatedRaycast, err := svc.CreateOnboardingConnection(context.Background(), browser, "raycast", "https://agentbox.example", true)
@@ -733,7 +737,7 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 	if oldAuth, err := svc.AuthenticateAPIKey(context.Background(), raycast.Credential.Key); err != nil || oldAuth != nil {
 		t.Fatalf("rotated Raycast secret remained active: auth=%#v err=%v", oldAuth, err)
 	}
-	if localAuth, err := svc.AuthenticateAPIKey(context.Background(), local.Credential.Key); err != nil || localAuth == nil || localAuth.ActorName != "Local CLI" {
+	if localAuth, err := svc.AuthenticateAPIKey(context.Background(), rotated.Credential.Key); err != nil || localAuth == nil || localAuth.ActorName != "Local CLI" {
 		t.Fatalf("rotating Raycast affected Local CLI: auth=%#v err=%v", localAuth, err)
 	}
 
@@ -744,7 +748,7 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	localStep := state.Steps[2]
+	localStep := state.Steps[0]
 	if localStep.Connector != "local" || localStep.CompletedAt == nil || localStep.Credential != nil {
 		t.Fatalf("revoked local step=%#v", localStep)
 	}
@@ -756,9 +760,9 @@ func TestOnboardingConnectionsAreExplicitResumableAndActorIsolated(t *testing.T)
 		t.Fatalf("revoked local credential was not recreated independently: %#v", recreated.Credential)
 	}
 
-	apiAuth, err := svc.AuthenticateAPIKey(context.Background(), claude.Credential.Key)
+	apiAuth, err := svc.AuthenticateAPIKey(context.Background(), rotatedRaycast.Credential.Key)
 	if err != nil || apiAuth == nil {
-		t.Fatal("expected active Claude API auth")
+		t.Fatal("expected active Raycast API auth")
 	}
 	if _, err := svc.GetOnboardingState(context.Background(), *apiAuth); !hasCodedError(err, "BROWSER_SESSION_REQUIRED") {
 		t.Fatalf("API credential accessed onboarding state: %v", err)

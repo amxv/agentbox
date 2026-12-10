@@ -51,6 +51,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { CopyButton } from "../components/copy-button";
+import { ConnectedApps } from "./connected-apps";
 import {
   DetailRow,
   MetricStrip,
@@ -119,11 +120,6 @@ function formatDate(value?: string | null) {
     dateStyle: "medium",
     timeStyle: "short"
   });
-}
-
-function getMCPURL(secret: string) {
-  if (typeof window === "undefined") return `/api/mcp?key=${encodeURIComponent(secret)}`;
-  return `${window.location.origin}/api/mcp?key=${encodeURIComponent(secret)}`;
 }
 
 function setupPreferenceValue(preference: RaycastSetupPreference, setup: RaycastSetup) {
@@ -381,6 +377,8 @@ export function KeysView() {
           </Card>
         </section>
 
+        <ConnectedApps onError={setError} />
+
         {secretReveal ? (
           <Card>
             <CardHeader className="border-b">
@@ -392,11 +390,7 @@ export function KeysView() {
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
               <SecretRow label="API key" value={secretReveal.credential.key} />
-              {secretReveal.raycastSetup ? (
-                <RaycastSetupPanel setup={secretReveal.raycastSetup} />
-              ) : (
-                <SecretRow label="Authenticated MCP URL" value={getMCPURL(secretReveal.credential.key)} />
-              )}
+              {secretReveal.raycastSetup ? <RaycastSetupPanel setup={secretReveal.raycastSetup} /> : null}
             </CardContent>
             <CardFooter className="flex flex-wrap justify-between gap-3">
               <MonoValue>{secretReveal.credential.id}</MonoValue>

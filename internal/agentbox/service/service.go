@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"agentbox/internal/agentbox/assets"
+	"agentbox/internal/agentbox/oauth"
 	"agentbox/internal/agentbox/types"
 )
 
@@ -22,6 +23,10 @@ var ErrAPIKeyNotFound = errors.New("API key not found.")
 var ErrInvalidLogin = errors.New("Invalid email or password.")
 
 type Repository interface {
+	oauth.Store
+	FindOAuthAccessToken(ctx context.Context, tokenHash string, now time.Time) (*types.OAuthGrant, *types.User, error)
+	ListOAuthGrants(ctx context.Context, userID string, now time.Time) ([]types.OAuthGrant, error)
+	RevokeOAuthGrant(ctx context.Context, userID string, grantID string) (bool, error)
 	ResolveThreadAccess(ctx context.Context, userID string, threadID string) (*types.ThreadAccess, error)
 	GetThreadVisibility(ctx context.Context, userID string, threadID string) (*types.ThreadVisibility, error)
 	ManageThreadVisibility(ctx context.Context, userID string, threadID string, input types.ManageThreadVisibilityInput) (types.ManagedThreadVisibility, error)
@@ -176,7 +181,7 @@ type SignupInvitationInspection struct {
 
 type OnboardingConnectionResult struct {
 	Connector      string                      `json:"connector"`
-	Credential     types.APIKey                `json:"credential"`
+	Credential     *types.APIKey               `json:"credential,omitempty"`
 	State          types.OnboardingState       `json:"state"`
 	MCPURL         string                      `json:"mcp_url,omitempty"`
 	ProfileCommand string                      `json:"profile_command,omitempty"`
@@ -497,15 +502,23 @@ func raycastSetupMaterial(baseURL string, secret string, credentialID string, la
 	}
 }
 
-func mcpURLWithSecret(baseURL string, secret string) (string, error) {
-	endpoint, err := url.Parse(strings.TrimRight(baseURL, "/") + "/api/mcp")
-	if err != nil {
-		return "", err
+// oauthConnectorInstructions explains connecting a remote assistant, which
+// signs in with OAuth instead of carrying a credential.
+func oauthConnectorInstructions(connector string) []string {
+	if connector == "claude" {
+		return []string{
+			"In Claude, open Settings, then Connectors, and add a custom connector.",
+			"Name it Agentbox and paste the MCP URL below. Leave the OAuth client ID and secret empty.",
+			"Click Connect. Claude opens Agentbox: sign in if asked, check the request, and click Approve.",
+			"Ask Claude to list your Agentbox threads as a connection test.",
+		}
 	}
-	query := endpoint.Query()
-	query.Set("key", secret)
-	endpoint.RawQuery = query.Encode()
-	return endpoint.String(), nil
+	return []string{
+		"In ChatGPT, open Settings, then Apps & Connectors, and create a custom connector (developer mode may be required).",
+		"Paste the MCP URL below and choose OAuth authentication. Leave any client ID and secret fields empty.",
+		"ChatGPT opens Agentbox: sign in if asked, check the request, and click Approve.",
+		"Ask ChatGPT to list your Agentbox threads as a connection test. After schema changes, refresh the connector.",
+	}
 }
 
 func localProfileCommand(baseURL string, secret string, userID string, keyName string) string {
@@ -551,7 +564,7 @@ func requireScope(auth types.AuthContext, scope string) error {
 	if err := requireAuthContext(auth); err != nil {
 		return err
 	}
-	if auth.SubjectType != types.AuthSubjectAPIKey || len(auth.Scopes) == 0 {
+	if (auth.SubjectType != types.AuthSubjectAPIKey && auth.SubjectType != types.AuthSubjectOAuth) || len(auth.Scopes) == 0 {
 		return nil
 	}
 	for _, candidate := range auth.Scopes {

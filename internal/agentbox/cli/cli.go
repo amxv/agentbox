@@ -380,21 +380,18 @@ func (r *Runner) endpoint(path string, profileName string) (*url.URL, error) {
 	return resolved, nil
 }
 
-func endpointWithKey(baseURL string, path string, apiKey string) (*url.URL, error) {
-	base := strings.TrimRight(baseURL, "/") + "/"
-	parsed, err := url.Parse(base)
+// mcpURL is the profile deployment's MCP endpoint. It carries no credential:
+// assistants sign in with OAuth, and local clients send a Bearer header.
+func (r *Runner) mcpURL(profileName string) (string, error) {
+	cfg, err := r.runtimeConfig(profileName)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	endpoint, err := url.Parse(strings.TrimLeft(path, "/"))
+	base, err := url.Parse(strings.TrimRight(cfg.BaseURL, "/") + "/")
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	resolved := parsed.ResolveReference(endpoint)
-	query := resolved.Query()
-	query.Set("key", apiKey)
-	resolved.RawQuery = query.Encode()
-	return resolved, nil
+	return base.ResolveReference(&url.URL{Path: "api/mcp"}).String(), nil
 }
 
 func (r *Runner) request(path string, method string, body io.Reader, headers map[string]string, profileName string, target any) error {
@@ -489,7 +486,7 @@ func (r *Runner) runMCPURL(args []string, profileName string) error {
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	endpoint, err := r.endpoint("/api/mcp", profileName)
+	endpoint, err := r.mcpURL(profileName)
 	if err != nil {
 		return err
 	}
@@ -499,10 +496,9 @@ func (r *Runner) runMCPURL(args []string, profileName string) error {
 			return err
 		}
 		output := map[string]any{
-			"mcp_url":        endpoint.String(),
-			"mcp_url_masked": profiles.SanitizeURL(endpoint.String()),
-			"profile":        cfg.ProfileName,
-			"source":         cfg.Source,
+			"mcp_url": endpoint,
+			"profile": cfg.ProfileName,
+			"source":  cfg.Source,
 		}
 		var me struct {
 			Auth types.AuthContext `json:"auth"`
@@ -512,7 +508,7 @@ func (r *Runner) runMCPURL(args []string, profileName string) error {
 		}
 		return printJSON(r.Stdout, output)
 	}
-	fmt.Fprintln(r.Stdout, endpoint.String())
+	fmt.Fprintln(r.Stdout, endpoint)
 	return nil
 }
 
@@ -584,11 +580,11 @@ func (r *Runner) doctorChecks(profileName string) []doctorCheck {
 			}
 		}
 	}
-	endpoint, err := r.endpoint("/api/mcp", profileName)
+	endpoint, err := r.mcpURL(profileName)
 	if err != nil {
-		add("ChatGPT MCP URL", "fail", err.Error())
+		add("MCP URL", "fail", err.Error())
 	} else {
-		add("ChatGPT MCP URL", "pass", profiles.SanitizeURL(endpoint.String()))
+		add("MCP URL", "pass", endpoint)
 	}
 	return checks
 }

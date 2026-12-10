@@ -116,7 +116,7 @@ const connectors: Array<{
     id: "chatgpt",
     eyebrow: "Remote MCP",
     title: "Connect ChatGPT",
-    description: "Give ChatGPT its own revocable MCP credential while keeping every message attributed to ChatGPT.",
+    description: "Add the MCP URL in ChatGPT with OAuth and approve it here. No secret is copied, and every message is attributed to ChatGPT.",
     actor: "You · ChatGPT",
     brand: "chatgpt"
   },
@@ -124,7 +124,7 @@ const connectors: Array<{
     id: "claude",
     eyebrow: "Remote MCP",
     title: "Connect Claude",
-    description: "Create a separate Claude connector. Its secret and rotation lifecycle never affect ChatGPT.",
+    description: "Add the MCP URL as a Claude connector and approve it here. Revoking it never affects ChatGPT.",
     actor: "You · Claude",
     brand: "claude"
   },
@@ -145,6 +145,9 @@ const connectors: Array<{
     brand: "raycast"
   }
 ];
+
+/** Remote assistants that connect with OAuth, by the client name they approve as. */
+const oauthClientNames: Partial<Record<Connector, string>> = { chatgpt: "ChatGPT", claude: "Claude" };
 
 async function responseJSON(response: Response) {
   const data = await response.json().catch(() => ({}));
@@ -168,6 +171,7 @@ export function OnboardingView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [rotateConnector, setRotateConnector] = useState<Connector | null>(null);
+  const [connectedApps, setConnectedApps] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     setError(null);
@@ -179,6 +183,8 @@ export function OnboardingView() {
       }
       const data = await responseJSON(response);
       setState(data.onboarding);
+      const grants = await fetch("/api/oauth/grants", { cache: "no-store" }).then(responseJSON).catch(() => ({ grants: [] }));
+      setConnectedApps(new Set((grants.grants ?? []).map((grant: { client_name: string }) => grant.client_name)));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -192,11 +198,15 @@ export function OnboardingView() {
   }, [load]);
 
   const steps = useMemo(() => new Map((state?.steps ?? []).map((step) => [step.connector, step])), [state]);
-  const activeCount = useMemo(() => connectors.filter((connector) => steps.get(connector.id)?.credential).length, [steps]);
+  const isActive = useCallback((connector: Connector) => {
+    const oauthName = oauthClientNames[connector];
+    return oauthName ? connectedApps.has(oauthName) : Boolean(steps.get(connector)?.credential);
+  }, [steps, connectedApps]);
+  const activeCount = useMemo(() => connectors.filter((connector) => isActive(connector.id)).length, [isActive]);
   const progressValue = (activeCount / connectors.length) * 100;
 
   async function connect(connector: Connector) {
-    const active = Boolean(steps.get(connector)?.credential);
+    const active = !oauthClientNames[connector] && Boolean(steps.get(connector)?.credential);
     setBusy(connector);
     setError(null);
     try {
@@ -218,7 +228,7 @@ export function OnboardingView() {
   }
 
   function requestConnection(connector: Connector) {
-    if (steps.get(connector)?.credential) {
+    if (!oauthClientNames[connector] && steps.get(connector)?.credential) {
       setRotateConnector(connector);
       return;
     }
@@ -244,7 +254,7 @@ export function OnboardingView() {
       <PanelMain>
         <PanelHeader
           title="Bring your agents into the same inbox."
-          description="Each connection gets its own credential and actor label, but all four act for your user. Private threads stay private until you explicitly share them."
+          description="Each connection is approved separately and keeps its own actor label, but all four act for your user. Private threads stay private until you explicitly share them."
           eyebrow="Connect agents"
           aside={
             <div className="flex w-full flex-col gap-3 lg:w-64">
@@ -274,8 +284,9 @@ export function OnboardingView() {
           {!loading ? connectors.map((connector, index) => {
             const Icon = connector.icon;
             const step = steps.get(connector.id);
-            const active = Boolean(step?.credential);
-            const completedBefore = Boolean(step?.completed_at);
+            const oauth = Boolean(oauthClientNames[connector.id]);
+            const active = isActive(connector.id);
+            const completedBefore = !oauth && Boolean(step?.completed_at);
             const result = results[connector.id];
             const status = active ? "Connected" : completedBefore ? "Needs reconnect" : "Not connected";
             return (
@@ -298,14 +309,20 @@ export function OnboardingView() {
                 <CardContent className="flex flex-col gap-4">
                   <dl>
                     <DetailRow label="Messages appear as" value={connector.actor} />
-                    <DetailRow label="Credential" value={step?.credential?.name ?? "Not created"} />
-                    <DetailRow label="Updated" value={formatDate(step?.credential?.updated_at)} />
+                    {oauth ? (
+                      <DetailRow label="Sign-in" value="OAuth approval, no secret" />
+                    ) : (
+                      <>
+                        <DetailRow label="Credential" value={step?.credential?.name ?? "Not created"} />
+                        <DetailRow label="Updated" value={formatDate(step?.credential?.updated_at)} />
+                      </>
+                    )}
                   </dl>
-                  {step?.credential ? <MonoValue>{step.credential.key_masked || step.credential.id}</MonoValue> : null}
+                  {!oauth && step?.credential ? <MonoValue>{step.credential.key_masked || step.credential.id}</MonoValue> : null}
                   <Button type="button" variant={active ? "outline" : "default"} className="self-start" disabled={loading || busy !== null} onClick={() => requestConnection(connector.id)}>
                     <BusyLabel busy={busy === connector.id}>
-                      {active ? <RotateCwIcon data-icon="inline-start" /> : <PlugZapIcon data-icon="inline-start" />}
-                      {active ? "Rotate credential" : completedBefore ? "Recreate connection" : connector.title}
+                      {active && !oauth ? <RotateCwIcon data-icon="inline-start" /> : <PlugZapIcon data-icon="inline-start" />}
+                      {oauth ? (active ? "Show connection steps" : connector.title) : active ? "Rotate credential" : completedBefore ? "Recreate connection" : connector.title}
                     </BusyLabel>
                   </Button>
                   {result ? <ConnectionOutput connector={connector.id} result={result} /> : null}
@@ -361,7 +378,7 @@ function ConnectionOutput({ connector, result }: { connector: Connector; result:
   return (
     <Card size="sm">
       <CardHeader className="border-b">
-        <CardTitle>{connector === "local" ? "Local setup prompt" : "Authenticated MCP URL"}</CardTitle>
+        <CardTitle>{connector === "local" ? "Local setup prompt" : "MCP URL"}</CardTitle>
         <CardDescription>Generated once. Save it before leaving this page.</CardDescription>
         <CardAction><CircleCheckIcon /></CardAction>
       </CardHeader>

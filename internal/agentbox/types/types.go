@@ -40,6 +40,9 @@ type AuthSubjectType string
 const (
 	AuthSubjectUserSession AuthSubjectType = "user_session"
 	AuthSubjectAPIKey      AuthSubjectType = "api_key"
+	// AuthSubjectOAuth is an MCP assistant acting for a user through an
+	// approved OAuth grant. It is scoped like an API key.
+	AuthSubjectOAuth AuthSubjectType = "oauth"
 )
 
 type AuthContext struct {

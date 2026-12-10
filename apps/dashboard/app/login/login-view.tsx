@@ -11,7 +11,7 @@ import styles from "./auth.module.css";
 export function LoginView() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") || "/threads";
+  const next = safeNext(searchParams.get("next"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,7 +22,7 @@ export function LoginView() {
     async function checkSession() {
       try {
         const session = await fetchSession();
-        if (session) { router.replace(next); return; }
+        if (session) { goTo(next, router); return; }
       } catch {} finally { setCheckingSession(false); }
     }
     void checkSession();
@@ -38,7 +38,7 @@ export function LoginView() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
-      router.replace(next);
+      goTo(next, router);
     } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setLoading(false); }
   }
@@ -59,4 +59,16 @@ export function LoginView() {
       </form>
     </AuthShell>
   );
+}
+
+/** Only same-origin paths may follow sign-in; anything else lands on threads. */
+function safeNext(value: string | null) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/threads";
+  return value;
+}
+
+/** Backend pages such as the OAuth consent screen need a full page load. */
+function goTo(next: string, router: ReturnType<typeof useRouter>) {
+  if (next.startsWith("/api/")) window.location.assign(next);
+  else router.replace(next);
 }

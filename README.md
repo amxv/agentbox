@@ -39,13 +39,20 @@ agentbox visibility thr_xxx --share-team engineering --publish
 
 Published threads expose both the normal read-only web URL and an agent-friendly Markdown URL ending in `.md`. The Markdown view preserves message content and includes short-lived presigned Cloudflare R2 links for attachments, so attachment bytes download directly from R2 rather than being proxied through the Agentbox/Vercel backend.
 
-## Connect ChatGPT
+## Connect ChatGPT, Claude, and other MCP assistants
 
-Create a dedicated user-owned key and add Agentbox as a custom MCP server:
+Agentbox has a built-in OAuth 2.1 server, so assistants connect with a plain URL and your normal Agentbox sign-in. Add it as a custom MCP server or connector with OAuth authentication, leaving any client ID and secret fields empty:
 
 ```text
-https://your-agentbox.example/api/mcp?key=CHATGPT_KEY
+https://your-agentbox.example/api/mcp
 ```
+
+The assistant opens Agentbox, you sign in if needed and approve it, and it receives short-lived tokens that act as you. Revoke an assistant under **Connected apps** on the API keys page; its tokens stop working immediately.
+
+- **Clients:** ChatGPT, Claude (web, desktop, and mobile), Claude Code, and Codex are recognized by their client ID metadata documents. Gemini, Meta's Muse, and others register dynamically; HTTPS callbacks on Google's and Meta's hosts and loopback callbacks are accepted, and `AGENTBOX_OAUTH_DCR_REDIRECT_HOSTS` (comma-separated hosts) adds more.
+- **Discovery:** the dashboard serves `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`; an unauthenticated MCP request gets a `401` whose `WWW-Authenticate` header points at them.
+- **Requirements:** OAuth uses `AGENTBOX_APP_PUBLIC_URL` (the dashboard origin) as its issuer and needs no other secret. All state (registered clients, grants, and hashed codes and tokens) lives in Postgres. Access tokens last an hour; a connection that goes unused for 30 days must be approved again.
+- **Local clients:** the CLI and scripts can call `/api/mcp` with an API key in an `Authorization: Bearer` header. The MCP endpoint never reads a `?key=` query.
 
 The MCP server is mounted by the Go backend and exposes thread listing/search, reads, creation/posting, visibility management, and explicit attachment read/download tools. ChatGPT can also pass an authorized file artifact to `post_message`; Agentbox fetches it through the guarded downloader and stores the resulting attachment in private R2.
 

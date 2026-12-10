@@ -36,30 +36,34 @@ type Config struct {
 	SessionSecret        string
 	TokenHashPepper      string
 	SecureCookies        bool
+	// OAuthDCRRedirectHosts adds HTTPS callback hosts that MCP assistants may
+	// register dynamically, beyond the built-in Google and Meta hosts.
+	OAuthDCRRedirectHosts []string
 }
 
 func LoadFromEnv() Config {
 	maxFileSize := int64FromEnv("AGENTBOX_MAX_FILE_SIZE_BYTES", DefaultMaxFileSizeBytes)
 	cfg := Config{
-		DatabaseURL:          os.Getenv("DATABASE_URL"),
-		DBPoolSize:           int32FromEnv("AGENTBOX_DB_POOL_SIZE", DefaultDBPoolSize),
-		AllowedOrigins:       commaList(os.Getenv("AGENTBOX_ALLOWED_ORIGINS")),
-		AdminKey:             os.Getenv("AGENTBOX_ADMIN_KEY"),
-		R2AccountID:          os.Getenv("R2_ACCOUNT_ID"),
-		R2AccessKeyID:        os.Getenv("R2_ACCESS_KEY_ID"),
-		R2SecretAccessKey:    os.Getenv("R2_SECRET_ACCESS_KEY"),
-		R2Bucket:             os.Getenv("R2_BUCKET"),
-		MaxFileSizeBytes:     maxFileSize,
-		MultipartLimitBytes:  multipartLimit(maxFileSize),
-		Environment:          firstNonEmpty(os.Getenv("AGENTBOX_ENV"), os.Getenv("NODE_ENV")),
-		VercelEnvironment:    os.Getenv("VERCEL_ENV"),
-		AutoMigrate:          truthy(os.Getenv("AGENTBOX_AUTO_MIGRATE")),
-		MaintenanceMode:      truthy(os.Getenv("AGENTBOX_MAINTENANCE_MODE")),
-		MaintenanceBypassKey: strings.TrimSpace(os.Getenv("AGENTBOX_MAINTENANCE_BYPASS_KEY")),
-		AppPublicURL:         strings.TrimRight(os.Getenv("AGENTBOX_APP_PUBLIC_URL"), "/"),
-		SessionCookieName:    firstNonEmpty(os.Getenv("AGENTBOX_SESSION_COOKIE_NAME"), DefaultSessionCookieName),
-		SessionSecret:        os.Getenv("AGENTBOX_SESSION_SECRET"),
-		TokenHashPepper:      os.Getenv("AGENTBOX_TOKEN_HASH_PEPPER"),
+		DatabaseURL:           os.Getenv("DATABASE_URL"),
+		DBPoolSize:            int32FromEnv("AGENTBOX_DB_POOL_SIZE", DefaultDBPoolSize),
+		AllowedOrigins:        commaList(os.Getenv("AGENTBOX_ALLOWED_ORIGINS")),
+		AdminKey:              os.Getenv("AGENTBOX_ADMIN_KEY"),
+		R2AccountID:           os.Getenv("R2_ACCOUNT_ID"),
+		R2AccessKeyID:         os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey:     os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2Bucket:              os.Getenv("R2_BUCKET"),
+		MaxFileSizeBytes:      maxFileSize,
+		MultipartLimitBytes:   multipartLimit(maxFileSize),
+		Environment:           firstNonEmpty(os.Getenv("AGENTBOX_ENV"), os.Getenv("NODE_ENV")),
+		VercelEnvironment:     os.Getenv("VERCEL_ENV"),
+		AutoMigrate:           truthy(os.Getenv("AGENTBOX_AUTO_MIGRATE")),
+		MaintenanceMode:       truthy(os.Getenv("AGENTBOX_MAINTENANCE_MODE")),
+		MaintenanceBypassKey:  strings.TrimSpace(os.Getenv("AGENTBOX_MAINTENANCE_BYPASS_KEY")),
+		AppPublicURL:          strings.TrimRight(os.Getenv("AGENTBOX_APP_PUBLIC_URL"), "/"),
+		SessionCookieName:     firstNonEmpty(os.Getenv("AGENTBOX_SESSION_COOKIE_NAME"), DefaultSessionCookieName),
+		SessionSecret:         os.Getenv("AGENTBOX_SESSION_SECRET"),
+		TokenHashPepper:       os.Getenv("AGENTBOX_TOKEN_HASH_PEPPER"),
+		OAuthDCRRedirectHosts: commaList(os.Getenv("AGENTBOX_OAUTH_DCR_REDIRECT_HOSTS")),
 	}
 	cfg.SecureCookies = cfg.IsProduction()
 	if value := strings.TrimSpace(os.Getenv("AGENTBOX_SECURE_COOKIES")); value != "" {

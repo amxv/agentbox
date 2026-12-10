@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -951,26 +950,24 @@ func TestHTTPOnboardingIsBrowserOnlyExplicitAndResumable(t *testing.T) {
 		return response, payload
 	}
 
-	chatResponse, chat := createConnector("chatgpt", false)
-	if chatResponse.Code != http.StatusCreated || chat.Connector != "chatgpt" || chat.Credential.Name != "ChatGPT" || chat.Credential.Key == "" || !strings.Contains(chat.MCPURL, "https://agentbox.example/api/mcp?key=") || len(chat.Instructions) == 0 {
-		t.Fatalf("chatgpt status=%d payload=%#v body=%s", chatResponse.Code, chat, chatResponse.Body.String())
-	}
-	duplicateResponse, _ := createConnector("chatgpt", false)
-	if duplicateResponse.Code != http.StatusConflict || !strings.Contains(duplicateResponse.Body.String(), "ONBOARDING_CREDENTIAL_EXISTS") {
-		t.Fatalf("duplicate status=%d body=%s", duplicateResponse.Code, duplicateResponse.Body.String())
-	}
-	rotatedResponse, rotated := createConnector("chatgpt", true)
-	if rotatedResponse.Code != http.StatusCreated || rotated.Credential.ID != chat.Credential.ID || rotated.Credential.Key == chat.Credential.Key {
-		t.Fatalf("rotation status=%d original=%#v rotated=%#v body=%s", rotatedResponse.Code, chat, rotated, rotatedResponse.Body.String())
-	}
-
-	claudeResponse, claude := createConnector("claude", false)
-	if claudeResponse.Code != http.StatusCreated || claude.Credential.Name != "Claude" || claude.Credential.Key == rotated.Credential.Key || !strings.Contains(claude.MCPURL, "/api/mcp?key=") {
-		t.Fatalf("claude status=%d payload=%#v body=%s", claudeResponse.Code, claude, claudeResponse.Body.String())
+	// Remote assistants sign in with OAuth: a plain MCP URL and no credential.
+	for _, connector := range []string{"chatgpt", "claude"} {
+		response, payload := createConnector(connector, false)
+		if response.Code != http.StatusCreated || payload.Connector != connector || payload.Credential.Key != "" || strings.Contains(response.Body.String(), `"credential"`) || payload.MCPURL != "https://agentbox.example/api/mcp" || len(payload.Instructions) == 0 {
+			t.Fatalf("%s status=%d payload=%#v body=%s", connector, response.Code, payload, response.Body.String())
+		}
 	}
 	localResponse, local := createConnector("local", false)
 	if localResponse.Code != http.StatusCreated || local.Credential.Name != "Local CLI" || !strings.Contains(local.ProfileCommand, "--user-id 'usr_onboarding'") || !strings.Contains(local.SetupPrompt, "npm install -g @amxv/agentbox") || !strings.Contains(local.SetupPrompt, "agentbox list") {
 		t.Fatalf("local status=%d payload=%#v body=%s", localResponse.Code, local, localResponse.Body.String())
+	}
+	duplicateResponse, _ := createConnector("local", false)
+	if duplicateResponse.Code != http.StatusConflict || !strings.Contains(duplicateResponse.Body.String(), "ONBOARDING_CREDENTIAL_EXISTS") {
+		t.Fatalf("duplicate status=%d body=%s", duplicateResponse.Code, duplicateResponse.Body.String())
+	}
+	rotatedResponse, rotated := createConnector("local", true)
+	if rotatedResponse.Code != http.StatusCreated || rotated.Credential.ID != local.Credential.ID || rotated.Credential.Key == local.Credential.Key {
+		t.Fatalf("rotation status=%d original=%#v rotated=%#v body=%s", rotatedResponse.Code, local, rotated, rotatedResponse.Body.String())
 	}
 	raycastResponse, raycast := createConnector("raycast", false)
 	raycastStep := raycast.Onboarding.Steps[len(raycast.Onboarding.Steps)-1]
@@ -979,11 +976,12 @@ func TestHTTPOnboardingIsBrowserOnlyExplicitAndResumable(t *testing.T) {
 	}
 
 	persisted := getState()
-	if persisted.Code != http.StatusOK || strings.Contains(persisted.Body.String(), rotated.Credential.Key) || strings.Contains(persisted.Body.String(), claude.Credential.Key) || strings.Contains(persisted.Body.String(), local.Credential.Key) || strings.Contains(persisted.Body.String(), raycast.Credential.Key) || !strings.Contains(persisted.Body.String(), `"name":"ChatGPT"`) || !strings.Contains(persisted.Body.String(), `"name":"Claude"`) || !strings.Contains(persisted.Body.String(), `"name":"Local CLI"`) || !strings.Contains(persisted.Body.String(), `"name":"Raycast"`) {
+	if persisted.Code != http.StatusOK || strings.Contains(persisted.Body.String(), rotated.Credential.Key) || strings.Contains(persisted.Body.String(), local.Credential.Key) || strings.Contains(persisted.Body.String(), raycast.Credential.Key) || !strings.Contains(persisted.Body.String(), `"name":"Local CLI"`) || !strings.Contains(persisted.Body.String(), `"name":"Raycast"`) {
 		t.Fatalf("persisted onboarding leaked or missed metadata: status=%d body=%s", persisted.Code, persisted.Body.String())
 	}
 
-	mcpRequest := httptest.NewRequest(http.MethodGet, "/api/mcp?key="+url.QueryEscape(raycast.Credential.Key), nil)
+	mcpRequest := httptest.NewRequest(http.MethodGet, "/api/mcp", nil)
+	mcpRequest.Header.Set("authorization", "Bearer "+raycast.Credential.Key)
 	mcpResponse := httptest.NewRecorder()
 	server.ServeHTTP(mcpResponse, mcpRequest)
 	if mcpResponse.Code != http.StatusForbidden || !strings.Contains(mcpResponse.Body.String(), "mcp:use scope is required") {
@@ -999,7 +997,7 @@ func TestHTTPOnboardingIsBrowserOnlyExplicitAndResumable(t *testing.T) {
 	}
 
 	apiRequest := httptest.NewRequest(http.MethodGet, "/api/onboarding", nil)
-	apiRequest.Header.Set("authorization", "Bearer "+claude.Credential.Key)
+	apiRequest.Header.Set("authorization", "Bearer "+rotated.Credential.Key)
 	apiResponse := httptest.NewRecorder()
 	server.ServeHTTP(apiResponse, apiRequest)
 	if apiResponse.Code != http.StatusForbidden || !strings.Contains(apiResponse.Body.String(), "BROWSER_SESSION_REQUIRED") {
