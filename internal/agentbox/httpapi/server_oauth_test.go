@@ -103,6 +103,10 @@ func TestMCPRequiresOAuthOrBearerAndAdvertisesMetadata(t *testing.T) {
 	if response := env.do(queryKey); response.Code != http.StatusUnauthorized {
 		t.Fatalf("a ?key= MCP URL must be refused, got %d", response.Code)
 	}
+	restQueryKey := httptest.NewRequest(http.MethodGet, "/api/threads?key="+url.QueryEscape(key.Key), nil)
+	if response := env.do(restQueryKey); response.Code != http.StatusUnauthorized {
+		t.Fatalf("a ?key= REST request must be refused, got %d", response.Code)
+	}
 	if response := env.mcpInitialize(key.Key); response.Code != http.StatusOK {
 		t.Fatalf("Bearer API key MCP status=%d body=%s", response.Code, response.Body.String())
 	}

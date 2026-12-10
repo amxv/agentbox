@@ -52,7 +52,7 @@ The assistant opens Agentbox, you sign in if needed and approve it, and it recei
 - **Clients:** ChatGPT, Claude (web, desktop, and mobile), Claude Code, and Codex are recognized by their client ID metadata documents. Gemini, Meta's Muse, and others register dynamically; HTTPS callbacks on Google's and Meta's hosts and loopback callbacks are accepted, and `AGENTBOX_OAUTH_DCR_REDIRECT_HOSTS` (comma-separated hosts) adds more.
 - **Discovery:** the dashboard serves `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`; an unauthenticated MCP request gets a `401` whose `WWW-Authenticate` header points at them.
 - **Requirements:** OAuth uses `AGENTBOX_APP_PUBLIC_URL` (the dashboard origin) as its issuer and needs no other secret. All state (registered clients, grants, and hashed codes and tokens) lives in Postgres. Access tokens last an hour; a connection that goes unused for 30 days must be approved again.
-- **Local clients:** the CLI and scripts can call `/api/mcp` with an API key in an `Authorization: Bearer` header. The MCP endpoint never reads a `?key=` query.
+- **Local clients:** the CLI, Raycast, and scripts send an API key in an `Authorization: Bearer` header, for `/api/mcp` and the rest of the API alike. Agentbox never reads credentials from the URL, so `?key=` links are refused; CLI 0.2.0 or later is required.
 
 The MCP server is mounted by the Go backend and exposes thread listing/search, reads, creation/posting, visibility management, and explicit attachment read/download tools. ChatGPT can also pass an authorized file artifact to `post_message`; Agentbox fetches it through the guarded downloader and stores the resulting attachment in private R2.
 

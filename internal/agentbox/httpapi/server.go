@@ -168,7 +168,7 @@ func (s *Server) requestBaseURL(r *http.Request) string {
 func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (*types.AuthContext, bool) {
 	var authContext *types.AuthContext
 	var err error
-	if secret := authSecretFromRequest(r); secret != "" {
+	if secret := bearerSecret(r); secret != "" {
 		authContext, err = s.service.AuthenticateAPIKey(r.Context(), secret)
 	} else {
 		authContext, err = s.service.AuthenticateSession(r.Context(), s.sessionSecretFromRequest(r))
@@ -260,18 +260,9 @@ func (s *Server) requireAdmin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// authSecretFromRequest reads the REST API credential: an Authorization:
-// Bearer header, or the ?key= query that released CLI and Raycast builds
-// still send. The MCP endpoint never reads the query; see bearerSecret.
-func authSecretFromRequest(r *http.Request) string {
-	if secret := bearerSecret(r); secret != "" {
-		return secret
-	}
-	return strings.TrimSpace(r.URL.Query().Get("key"))
-}
-
-// bearerSecret reads only an Authorization: Bearer credential. Secrets in URLs
-// leak into logs, histories, and referrers.
+// bearerSecret reads an Authorization: Bearer credential. Credentials are
+// never read from the URL: secrets in URLs leak into logs, histories, and
+// referrers.
 func bearerSecret(r *http.Request) string {
 	if bearer := strings.TrimSpace(r.Header.Get("authorization")); bearer != "" {
 		if strings.HasPrefix(strings.ToLower(bearer), "bearer ") {
