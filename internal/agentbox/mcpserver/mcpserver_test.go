@@ -56,8 +56,8 @@ func TestToolsExposeMetadataAndAnnotations(t *testing.T) {
 		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
 			t.Fatalf("%s missing readOnlyHint: %#v", name, tool.Annotations)
 		}
-		if tool.Annotations.OpenWorldHint != nil {
-			t.Fatalf("%s unexpected openWorldHint: %#v", name, tool.Annotations)
+		if tool.Annotations.OpenWorldHint == nil || *tool.Annotations.OpenWorldHint || tool.Annotations.DestructiveHint == nil || *tool.Annotations.DestructiveHint {
+			t.Fatalf("%s must set openWorldHint and destructiveHint to false: %#v", name, tool.Annotations)
 		}
 	}
 	if !byName["list_threads"].Annotations.ReadOnlyHint {
@@ -77,9 +77,6 @@ func TestToolsExposeMetadataAndAnnotations(t *testing.T) {
 	}
 	post := byName["post_message"]
 	visibility := byName["manage_thread_visibility"]
-	if visibility.Annotations.DestructiveHint == nil || !*visibility.Annotations.DestructiveHint {
-		t.Fatalf("manage_thread_visibility annotations = %#v", visibility.Annotations)
-	}
 	meta := post.Meta.GetMeta()
 	if got := meta["openai/toolInvocation/invoked"]; got != "Posted to Agentbox" {
 		t.Fatalf("post_message meta = %#v", meta)
