@@ -40,7 +40,10 @@ export function ConnectedApps({ onError }: { onError: (message: string | null) =
   }, []);
 
   useEffect(() => {
-    load().catch((err) => onError(err instanceof Error ? err.message : String(err)));
+    const timer = window.setTimeout(() => {
+      load().catch((err) => onError(err instanceof Error ? err.message : String(err)));
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [load, onError]);
 
   async function revoke(grant: Grant) {
