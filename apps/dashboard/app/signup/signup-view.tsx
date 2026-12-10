@@ -5,6 +5,8 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthShell } from "../login/auth-shell";
 import styles from "../login/auth.module.css";
+import { Spinner } from "@/components/ui/spinner";
+import { BusyLabel } from "../components/busy-label";
 
 type InvitationState = "checking" | "valid" | "invalid";
 
@@ -82,7 +84,7 @@ export function SignupView() {
         <p className={styles.eyebrow}>Invitation only</p>
         <h1>{invitationState === "invalid" ? "Invalid invitation." : "Create an account."}</h1>
         <p className={styles.cardCopy} aria-live="polite">
-          {invitationState === "checking" && "Verifying the one-time invitation…"}
+          {invitationState === "checking" && <Spinner aria-label="Verifying invitation" />}
           {invitationState === "valid" && `This link expires ${expiresAt ? new Date(expiresAt).toLocaleString() : "soon"}. It is consumed only after registration succeeds.`}
           {invitationState === "invalid" && "The link may be expired, revoked, or already used. Ask the deployment owner for a new invitation."}
         </p>
@@ -93,7 +95,7 @@ export function SignupView() {
           <label className={styles.label}>Confirm password<input autoComplete="new-password" className={styles.input} value={confirmPassword} onChange={(event)=>setConfirmPassword(event.target.value)} placeholder="Repeat your password" type="password" required/></label>
         </div>}
         {error && <div className={styles.error} role="alert"><strong>Registration failed.</strong><span>{error}</span></div>}
-        {invitationState === "valid" && <button className={styles.submit} type="submit" disabled={loading || !complete}>{loading ? "Creating account…" : "Create account"}</button>}
+        {invitationState === "valid" && <button className={styles.submit} type="submit" disabled={loading || !complete}><BusyLabel busy={loading}>Create account</BusyLabel></button>}
         <p className={styles.note}>{invitationState === "invalid" ? "Need a new invitation? Contact your deployment owner." : <>Already registered? <Link href="/login">Sign in</Link></>}</p>
       </form>
     </AuthShell>

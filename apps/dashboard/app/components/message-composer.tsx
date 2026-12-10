@@ -8,6 +8,7 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { BusyLabel } from "./busy-label";
 
 type Props = {
   label: string;
@@ -66,8 +67,10 @@ export function MessageComposer({ label, placeholder, submitLabel, onSubmit, can
               disabled={submitting || !canSubmit || (!body.trim() && files.length === 0)}
               type="submit"
             >
-              <SendIcon data-icon="inline-start" />
-              {submitting ? "Posting" : submitLabel}
+              <BusyLabel busy={submitting}>
+                <SendIcon data-icon="inline-start" />
+                {submitLabel}
+              </BusyLabel>
             </Button>
           </CardAction>
         </CardHeader>
@@ -86,8 +89,8 @@ export function MessageComposer({ label, placeholder, submitLabel, onSubmit, can
 
             <div
               className={cn(
-                "flex min-h-32 items-center justify-center border border-dashed p-6 text-center transition-colors",
-                dragging ? "border-foreground bg-muted" : "border-border bg-muted/30 hover:bg-muted/60"
+                "flex min-h-28 items-center justify-center rounded-2xl border border-dashed p-6 text-center transition-colors",
+                dragging ? "border-foreground bg-secondary" : "border-line-strong hover:border-faint hover:bg-secondary/50"
               )}
               role="button"
               tabIndex={0}
@@ -132,7 +135,7 @@ export function MessageComposer({ label, placeholder, submitLabel, onSubmit, can
             {files.length > 0 ? (
               <div className="grid gap-3" aria-label="Selected files">
                 {files.map((file, index) => (
-                  <div className="flex min-w-0 items-center gap-4 border bg-muted/20 p-3" key={`${file.name}-${file.size}-${index}`}>
+                  <div className="flex min-w-0 items-center gap-4 rounded-xl border bg-secondary/40 p-3" key={`${file.name}-${file.size}-${index}`}>
                     <FileIcon className="shrink-0 text-muted-foreground" />
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="truncate text-sm font-medium">{file.name}</span>

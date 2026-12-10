@@ -8,6 +8,8 @@ import { MessageContent } from "../../threads/[threadId]/message-content";
 import { isPlainTextMessage } from "../../threads/[threadId]/markdown-utils";
 import { attributionLabel } from "../../components/attribution";
 import { cn } from "@/lib/utils";
+import { Spinner } from "@/components/ui/spinner";
+import { BusyLabel } from "../../components/busy-label";
 import styles from "./public-thread.module.css";
 
 type PublicAsset = {
@@ -273,17 +275,17 @@ export function PublicThreadView({ token }: { token: string }) {
                                 {asset.preview_path && !isImageAsset(asset) && !resolution?.preview_url && <button type="button" className={styles.attachment} onClick={() => void preview(asset)} disabled={previewBusy === asset.id}>
                                   <span className={styles.fileIcon}>◫</span>
                                   <span><strong>{asset.file_name}</strong><small>{asset.mime_type || "File"} · {formatBytes(asset.size_bytes)}</small></span>
-                                  <em>{previewBusy === asset.id ? "Loading…" : "Load preview"}</em>
+                                  <em><BusyLabel busy={previewBusy === asset.id}>Load preview</BusyLabel></em>
                                 </button>}
                                 {isImageAsset(asset) && !resolution && <div className={styles.attachment}>
                                   <span className={styles.fileIcon}>◫</span>
                                   <span><strong>{asset.file_name}</strong><small>{asset.mime_type || "Image"} · {formatBytes(asset.size_bytes)}</small></span>
-                                  <em>Loading preview…</em>
+                                  <em><Spinner aria-label="Loading preview" /></em>
                                 </div>}
                                 <button type="button" className={styles.attachment} onClick={() => void download(asset)} disabled={downloadBusy === asset.id}>
                                   <span className={styles.fileIcon}>↧</span>
                                   <span><strong>{asset.file_name}</strong><small>{asset.mime_type || "File"} · {formatBytes(asset.size_bytes)}</small></span>
-                                  <em>{downloadBusy === asset.id ? "Signing…" : "Download"}</em>
+                                  <em><BusyLabel busy={downloadBusy === asset.id}>Download</BusyLabel></em>
                                 </button>
                               </>}
                             </div>

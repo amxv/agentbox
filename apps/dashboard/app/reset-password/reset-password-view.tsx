@@ -4,6 +4,8 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { AuthShell } from "../login/auth-shell";
 import styles from "../login/auth.module.css";
+import { Spinner } from "@/components/ui/spinner";
+import { BusyLabel } from "../components/busy-label";
 
 type LinkState = "checking" | "valid" | "invalid" | "done";
 
@@ -87,7 +89,7 @@ export function ResetPasswordView() {
         <p className={styles.eyebrow}>Account recovery</p>
         <h1>{state === "done" ? "Password updated." : state === "invalid" ? "Invalid reset link." : "Reset password."}</h1>
         <p className={styles.cardCopy} aria-live="polite">
-          {state === "checking" && "Verifying your one-time reset link…"}
+          {state === "checking" && <Spinner aria-label="Verifying reset link" />}
           {state === "valid" && `Choose a new password of at least 12 characters. This link expires ${expiresAt ? new Date(expiresAt).toLocaleString() : "soon"}.`}
           {state === "invalid" && "The link may have expired, been replaced, or already been used. Ask the deployment owner to generate another link."}
           {state === "done" && "Sign in with your new password. Your previous web sessions were signed out; your connected agents will keep working."}
@@ -99,7 +101,7 @@ export function ResetPasswordView() {
           </div>
         )}
         {error && <div className={styles.error} role="alert"><strong>Could not reset password.</strong><span>{error}</span></div>}
-        {state === "valid" && <button className={styles.submit} type="submit" disabled={saving || !password || !confirmPassword}>{saving ? "Updating password…" : "Set new password"}</button>}
+        {state === "valid" && <button className={styles.submit} type="submit" disabled={saving || !password || !confirmPassword}><BusyLabel busy={saving}>Set new password</BusyLabel></button>}
         {state === "done" && <Link className={styles.submit} href="/login">Go to sign in</Link>}
         {state === "valid" && <p className={styles.note}>Reset links can only be used once.</p>}
       </form>

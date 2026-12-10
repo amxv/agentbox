@@ -1,49 +1,8 @@
 /*
- * Public design system: paper, ink, hairlines, and one accent.
- * Every public page renders inside .page and reads these tokens.
+ * Public page layout. Colors, typefaces, and spacing tokens are global
+ * (app/globals.css) so the signed-in panel shares the same design system.
  */
 .page {
-  --pub-bg: #fbfaf8;
-  --pub-surface: #ffffff;
-  --pub-wash: #f3f1ec;
-  --pub-ink: #17181b;
-  --pub-muted: #696b71;
-  --pub-faint: #a2a3a8;
-  --pub-line: #e6e3dd;
-  --pub-line-strong: #d2cfc7;
-  --pub-accent: #4346d3;
-  --pub-danger: #b2453c;
-  --pub-display: var(--font-pub-display), "Iowan Old Style", Georgia, serif;
-  --pub-sans: var(--font-pub-sans), ui-sans-serif, system-ui, sans-serif;
-  --pub-mono: var(--font-pub-mono), ui-monospace, "SF Mono", monospace;
-  --pub-gutter: clamp(20px, 5vw, 64px);
-  --pub-ease: cubic-bezier(.2, .7, .1, 1);
-
-  /* Shared panel components rendered on public pages inherit this palette. */
-  --font-panel-sans: var(--font-pub-sans);
-  --font-panel-heading: var(--font-pub-display);
-  --font-agentbox-mono: var(--font-pub-mono);
-  --font-mono: var(--pub-mono);
-  --background: var(--pub-bg);
-  --foreground: var(--pub-ink);
-  --card: var(--pub-surface);
-  --card-foreground: var(--pub-ink);
-  --primary: var(--pub-ink);
-  --primary-foreground: var(--pub-bg);
-  --secondary: var(--pub-wash);
-  --secondary-foreground: var(--pub-ink);
-  --muted: var(--pub-wash);
-  --muted-foreground: var(--pub-muted);
-  --accent: var(--pub-wash);
-  --accent-foreground: var(--pub-ink);
-  --destructive: var(--pub-danger);
-  --border: var(--pub-line);
-  --input: var(--pub-line-strong);
-  --ring: var(--pub-accent);
-  --panel-code-bg: var(--pub-wash);
-  --panel-code-foreground: var(--pub-ink);
-  --panel-inline-code-bg: var(--pub-wash);
-
   min-height: 100svh;
   display: flex;
   flex-direction: column;
@@ -57,19 +16,6 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-}
-
-:global(.dark) .page {
-  --pub-bg: #0f0f12;
-  --pub-surface: #16161a;
-  --pub-wash: #1a1a1f;
-  --pub-ink: #eeede9;
-  --pub-muted: #96979d;
-  --pub-faint: #5f6066;
-  --pub-line: #25252a;
-  --pub-line-strong: #37373d;
-  --pub-accent: #aab4ff;
-  --pub-danger: #f0958c;
 }
 
 /* Resets carry no specificity so page styles never have to fight them. */
@@ -146,39 +92,6 @@
 }
 .navLinks > * { white-space: nowrap; transition: color 160ms ease; }
 .navLinks > a:hover { color: var(--pub-ink); }
-
-/* A quiet theme control: no frame, the active mode is simply inked in. */
-.page :global(.app-theme-switcher) {
-  height: 30px !important;
-  min-height: 30px !important;
-  gap: 2px;
-  border: 0;
-  border-radius: 999px !important;
-  overflow: visible;
-  background: transparent;
-  box-shadow: none;
-}
-.page :global(.app-theme-switcher .app-theme-switcher__item) {
-  width: 30px;
-  min-width: 30px;
-  height: 30px !important;
-  min-height: 30px !important;
-  padding: 0;
-  border: 0 !important;
-  border-radius: 999px !important;
-  background: transparent !important;
-  color: var(--pub-faint) !important;
-  box-shadow: none !important;
-  transition: color 160ms ease, background 160ms ease;
-}
-.page :global(.app-theme-switcher .app-theme-switcher__item:hover) { color: var(--pub-ink) !important; }
-.page :global(.app-theme-switcher .app-theme-switcher__item[data-active="true"]),
-.page :global(.app-theme-switcher[data-resolved-theme="dark"] .app-theme-switcher__item[data-active="true"]) {
-  border: 0 !important;
-  background: var(--pub-wash) !important;
-  color: var(--pub-ink) !important;
-}
-.page :global(.app-theme-switcher .app-theme-switcher__item svg) { width: 14px; height: 14px; }
 
 /* Buttons and links */
 .pill {

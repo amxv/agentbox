@@ -25,9 +25,7 @@ import { CopyButton } from "../../components/copy-button";
 
 function getResolvedTheme() {
   if (typeof window === "undefined") return "light";
-  const explicit = document.documentElement.dataset.theme;
-  if (explicit === "light" || explicit === "dark") return explicit;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
 function mermaidThemeConfig(theme: string) {
@@ -142,7 +140,7 @@ export function MermaidDiagram({ chart }: { chart: string }) {
                 <AlertTitle>Could not render Mermaid</AlertTitle>
                 <AlertDescription>{state.error}</AlertDescription>
               </Alert>
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap border bg-muted/40 p-4 font-mono text-xs/relaxed">{chart}</pre>
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-xl border bg-secondary/50 p-4 font-mono text-xs/relaxed">{chart}</pre>
             </div>
           ) : null}
         </CardContent>

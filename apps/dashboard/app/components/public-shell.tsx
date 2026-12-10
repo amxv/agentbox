@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { AgentboxLogo } from "./agentbox-logo";
-import { publicFontVariables } from "./public-fonts";
 import { ThemeSwitcher } from "./theme-switcher";
 import styles from "./public-shell.module.css";
 
@@ -19,13 +18,9 @@ export const publicStyles = {
   arrow: styles.arrow
 };
 
-/**
- * Root of a public page. Owns the public typefaces and color tokens, and
- * remaps the panel design tokens so shared components (theme switcher,
- * message rendering) inherit the public palette inside it.
- */
+/** Root of a public page: the page column, type scale, and resets for public layouts. */
 export function PublicPage({ children, className }: { children: ReactNode; className?: string }) {
-  return <div data-public-root="" className={cn(publicFontVariables, styles.page, className)}>{children}</div>;
+  return <div data-public-root="" className={cn(styles.page, className)}>{children}</div>;
 }
 
 export function PublicHeader({

@@ -637,7 +637,7 @@ export function OwnerUsersView() {
                 </CardDescription>
                 <CardAction className="flex flex-wrap gap-2">
                   <Button variant="outline" onClick={() => void load()} disabled={loading}>
-                    {loading ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+                    <RefreshCwIcon data-icon="inline-start" />
                     Refresh
                   </Button>
                   {credentialsPage.next_cursor ? (
@@ -715,10 +715,10 @@ export function OwnerUsersView() {
                       </CardHeader>
                       <CardContent className="flex flex-col gap-5">
                         {createdReset?.userID === user.id ? (
-                          <section className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-4" aria-label={`${user.display_name} password reset link`}>
+                          <section className="flex flex-col gap-3 rounded-xl border bg-secondary/40 p-4" aria-label={`${user.display_name} password reset link`}>
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div>
-                                <p className="text-sm font-semibold">One-time password reset link</p>
+                                <p className="text-sm font-medium">One-time password reset link</p>
                                 <p className="text-xs text-muted-foreground">For {createdReset.userName} · Expires {formatDate(createdReset.expiresAt)}</p>
                               </div>
                               <Button size="icon-xs" variant="ghost" aria-label="Dismiss reset link" onClick={() => setCreatedReset(null)}><XIcon /></Button>
@@ -735,7 +735,7 @@ export function OwnerUsersView() {
                         ) : null}
                         <section className="flex flex-col gap-2" aria-label={`${user.display_name} teams`}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">Teams</span>
+                            <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Teams</span>
                             {userTeams === undefined ? (
                               <Button
                                 size="xs"
@@ -770,7 +770,7 @@ export function OwnerUsersView() {
 
                         <section className="flex flex-col gap-3" aria-label={`${user.display_name} credentials`}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">Credentials</span>
+                            <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Credentials</span>
                             <Badge variant="secondary">{activeUserCredentials} active</Badge>
                           </div>
                           {userCredentials.length === 0 ? (
@@ -945,7 +945,7 @@ export function OwnerUsersView() {
 
                       <section className="flex flex-col gap-3" aria-label={`${team.name} members`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">Members</span>
+                          <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Members</span>
                           <Badge variant="outline">{team.members.length} loaded</Badge>
                         </div>
                         {team.members.length === 0 ? (

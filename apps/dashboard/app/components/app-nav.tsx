@@ -12,10 +12,9 @@ import {
   SearchIcon,
   UsersIcon
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,7 +25,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@/components/ui/dropdown-menu";
-import { attributionLabel } from "./attribution";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { AgentboxLogo } from "./agentbox-logo";
+import { clearCache } from "./api-cache";
+import { panelContainer } from "./panel-shell";
 import { usePanelSession } from "./panel-session";
 import { signOutSession, type AuthContext } from "./session";
 import { ThemeSwitcher } from "./theme-switcher";
@@ -71,14 +75,13 @@ export function AppNav() {
   const { auth, loading, clear } = usePanelSession();
   const [signingOut, setSigningOut] = useState(false);
   const links = auth?.is_owner ? [...PRIMARY_LINKS, ...OWNER_LINKS] : PRIMARY_LINKS;
-  const accountLabel = auth
-    ? attributionLabel(auth.user_display_name, auth.actor_name)
-    : "Loading account";
+  const accountLabel = auth?.user_display_name?.trim() || "Account";
 
   async function handleSignOut() {
     setSigningOut(true);
     try {
       await signOutSession();
+      clearCache();
       clear();
       window.location.href = "/login";
     } catch {
@@ -87,42 +90,26 @@ export function AppNav() {
   }
 
   return (
-    <header className="panel-nav-shell sticky top-0 z-40">
-      <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-3 sm:h-16 sm:px-7 lg:h-[4.5rem] lg:gap-4 lg:px-8">
-        <Link className="panel-brand" href="/threads" aria-label="Agentbox inbox">
-          <Image className="panel-brand-mark" src="/icon.svg" width={32} height={32} alt="" unoptimized />
-          <span className="panel-brand-name">Agentbox</span>
+    <header className="sticky top-0 z-40 bg-background/88 backdrop-blur-xl backdrop-saturate-150">
+      <div className={cn(panelContainer, "flex h-[60px] items-center gap-4 sm:h-[68px]")}>
+        <Link className="inline-flex flex-none items-center gap-2.5 text-base font-[560] tracking-[-0.02em] whitespace-nowrap" href="/threads" aria-label="Agentbox inbox">
+          <AgentboxLogo className="block size-[26px] flex-none" />
+          <span>Agentbox</span>
         </Link>
 
-        <div className="ml-auto hidden shrink-0 items-center gap-3 lg:flex">
-          <ThemeSwitcher compact />
-          {auth ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={<Button variant="outline" className="w-64 justify-between" />}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className="panel-account-avatar">{initials(auth.user_display_name)}</span>
-                  <span className="truncate">{accountLabel}</span>
-                </span>
-                <ChevronDownIcon data-icon="inline-end" />
-              </DropdownMenuTrigger>
-              <NavigationMenuContent auth={auth} links={links} pathname={pathname} signingOut={signingOut} onSignOut={handleSignOut} />
-            </DropdownMenu>
-          ) : (
-            <Button variant="outline" className="w-64 justify-start" disabled>
-              <span className="panel-account-avatar">AB</span>
-              <span className="truncate">{loading ? "Loading account" : accountLabel}</span>
-            </Button>
-          )}
-        </div>
-
-        <div className="ml-auto flex shrink-0 items-center gap-2 lg:hidden">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <div className="hidden sm:block"><ThemeSwitcher compact /></div>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="outline" size="icon" className="size-10 sm:size-9" />}>
-              <MenuIcon />
-              <span className="sr-only">Open navigation</span>
+            <DropdownMenuTrigger
+              render={<Button variant="ghost" className="h-9 max-w-56 gap-2 pr-2.5 pl-1 text-foreground" disabled={!auth} />}
+            >
+              <span className="flex size-7 flex-none items-center justify-center rounded-full bg-secondary font-mono text-[10.5px] text-foreground ring-1 ring-border">
+                {auth ? initials(auth.user_display_name) : "··"}
+              </span>
+              <span className="hidden truncate text-[13.5px] font-normal md:inline">{loading && !auth ? <Skeleton className="h-3 w-24" /> : accountLabel}</span>
+              <ChevronDownIcon data-icon="inline-end" className="hidden text-muted-foreground md:block" />
+              <MenuIcon className="md:hidden" />
+              <span className="sr-only">Open account and navigation menu</span>
             </DropdownMenuTrigger>
             <NavigationMenuContent auth={auth} links={links} pathname={pathname} signingOut={signingOut} onSignOut={handleSignOut} />
           </DropdownMenu>
@@ -146,34 +133,37 @@ function NavigationMenuContent({
   onSignOut: () => Promise<void>;
 }) {
   return (
-    <DropdownMenuContent align="end" className="w-[min(19rem,calc(100vw-1rem))]">
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>
-          <span className="flex items-center gap-2.5 text-foreground">
-            <Image className="panel-menu-mark" src="/icon.svg" width={24} height={24} alt="" unoptimized />
-            <span className="font-semibold">Agentbox</span>
-          </span>
-        </DropdownMenuLabel>
-      </DropdownMenuGroup>
+    <DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-1rem))]">
+      {auth ? (
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="flex flex-col gap-0.5 px-3 py-2">
+            <span className="truncate text-sm font-medium text-foreground">{auth.user_display_name?.trim() || "Account"}</span>
+            {auth.is_owner ? <span className="font-mono text-[10.5px] tracking-[0.05em] text-muted-foreground uppercase">Deployment owner</span> : null}
+          </DropdownMenuLabel>
+        </DropdownMenuGroup>
+      ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuGroup>
-        {links.map((link) => {
+        {links.map((link, index) => {
           const Icon = link.icon;
           const active = isActive(pathname, link.href);
           return (
-            <DropdownMenuItem
-              key={link.href}
-              data-current={active ? "true" : undefined}
-              render={<Link href={link.href} />}
-            >
-              <Icon />
-              {link.label}
-              {active ? <span className="ml-auto text-xs text-muted-foreground">Current</span> : null}
-            </DropdownMenuItem>
+            <Fragment key={link.href}>
+              {index === PRIMARY_LINKS.length ? <DropdownMenuSeparator /> : null}
+              <DropdownMenuItem
+                data-current={active ? "true" : undefined}
+                aria-current={active ? "page" : undefined}
+                render={<Link href={link.href} />}
+              >
+                <Icon />
+                {link.label}
+                {active ? <span className="ml-auto size-1.5 rounded-full bg-signal" aria-hidden="true" /> : null}
+              </DropdownMenuItem>
+            </Fragment>
           );
         })}
       </DropdownMenuGroup>
-      <div className="flex items-center justify-between gap-3 border-t px-3 py-3 sm:hidden">
+      <div className="mt-1 flex items-center justify-between gap-3 border-t px-3 pt-2.5 pb-1.5 sm:hidden">
         <span className="text-xs font-medium text-muted-foreground">Appearance</span>
         <ThemeSwitcher compact />
       </div>
@@ -181,10 +171,9 @@ function NavigationMenuContent({
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuLabel>{attributionLabel(auth.user_display_name, auth.actor_name)}</DropdownMenuLabel>
             <DropdownMenuItem variant="destructive" disabled={signingOut} onClick={() => void onSignOut()}>
-              <LogOutIcon />
-              {signingOut ? "Signing out" : "Sign out"}
+              {signingOut ? <Spinner /> : <LogOutIcon />}
+              Sign out
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </>

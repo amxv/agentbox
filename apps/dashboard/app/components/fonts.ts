@@ -1,9 +1,9 @@
 import { Fragment_Mono, Hedvig_Letters_Serif, Host_Grotesk } from "next/font/google";
 
 /**
- * Typefaces for the public surfaces (landing, setup, account flows, shared
- * threads). They are loaded here rather than in the root layout so signed-in
- * panel routes never download them.
+ * The three typefaces of the design system, used by every surface: a serif
+ * for display type, a grotesk for interface and reading text, and a mono for
+ * code, identifiers, and small labels.
  */
 const displayFont = Hedvig_Letters_Serif({
   variable: "--font-pub-display",
@@ -26,4 +26,4 @@ const monoFont = Fragment_Mono({
   display: "swap"
 });
 
-export const publicFontVariables = `${displayFont.variable} ${sansFont.variable} ${monoFont.variable}`;
+export const fontVariables = `${displayFont.variable} ${sansFont.variable} ${monoFont.variable}`;

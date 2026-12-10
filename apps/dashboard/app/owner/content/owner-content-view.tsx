@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowUpRightIcon, FilesIcon, SearchIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { FilesIcon, SearchIcon, ShieldAlertIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -22,7 +21,6 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { attributionLabel } from "../../components/attribution";
 import { MetricStrip, MonoValue, PanelHeader, PanelMain } from "../../components/panel-shell";
-import { fetchSession } from "../../components/session";
 
 type User = {
   id: string;
@@ -104,11 +102,6 @@ export function OwnerContentView() {
     setLoading(true);
     setError(null);
     try {
-      const session = await fetchSession(signal);
-      if (!session?.is_owner || session.subject_type !== "user_session") {
-        router.replace("/login?next=/owner/content");
-        return;
-      }
       const params = new URLSearchParams({ limit: "25" });
       if (cursor) params.set("cursor", cursor);
       if (userID) params.set("user_id", userID);
@@ -189,15 +182,8 @@ export function OwnerContentView() {
 
   return (
       <PanelMain>
-        <Alert>
-          <ShieldAlertIcon />
-          <AlertTitle>Owner view, read only</AlertTitle>
-          <AlertDescription>
-            This deployment-wide audit surface bypasses normal thread visibility only for this permanent-owner browser session. It cannot post, upload, or change visibility.
-          </AlertDescription>
-        </Alert>
-
         <PanelHeader
+          eyebrow="All content · Owner view, read only"
           title="Inspect every thread without changing it."
           description="Search private and shared content, filter by owner or team, and review preserved attribution and attachment tombstones."
           aside={
@@ -210,8 +196,15 @@ export function OwnerContentView() {
           }
         />
 
-        <Card>
-          <CardContent>
+        <Alert>
+          <ShieldAlertIcon />
+          <AlertTitle>Read-only audit surface</AlertTitle>
+          <AlertDescription>
+            This view bypasses normal thread visibility only for this permanent-owner browser session. It cannot post, upload, or change visibility.
+          </AlertDescription>
+        </Alert>
+
+        <div>
             <FieldGroup className="lg:grid lg:grid-cols-[minmax(18rem,1fr)_16rem_16rem] lg:items-end">
               <Field>
                 <FieldLabel htmlFor="owner-content-search">Search all content</FieldLabel>
@@ -266,12 +259,11 @@ export function OwnerContentView() {
                 </Select>
               </Field>
             </FieldGroup>
-          </CardContent>
-        </Card>
+        </div>
 
         {selectedUser || selectedTeam || submittedQuery ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">Showing</span>
+            <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Showing</span>
             {submittedQuery ? <Badge variant="secondary">“{submittedQuery}”</Badge> : null}
             {selectedUser ? <Badge variant="outline">{selectedUser.display_name}</Badge> : null}
             {selectedTeam ? <Badge variant="outline">{selectedTeam.name}</Badge> : null}
@@ -285,7 +277,7 @@ export function OwnerContentView() {
           </Alert>
         ) : null}
 
-        <section className="grid gap-3" aria-label="Deployment content">
+        <section className="grid" aria-label="Deployment content">
           {loading ? <OwnerContentSkeleton /> : null}
           {!loading && !error && threads.length === 0 ? (
             <Empty className="border py-16">
@@ -297,47 +289,47 @@ export function OwnerContentView() {
             </Empty>
           ) : null}
 
-          {!loading && !error ? threads.map((thread) => (
-            <Link className="group block outline-none" href={`/owner/content/${thread.id}`} key={thread.id}>
-              <Card className="transition-transform group-hover:-translate-y-px group-focus-visible:ring-2 group-focus-visible:ring-ring">
-                <CardHeader className="border-b">
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span>{thread.owner.display_name}{thread.owner.disabled_at ? " · disabled" : ""}</span>
-                      <span aria-hidden="true">/</span>
-                      <time dateTime={thread.updated_at}>{formatDate(thread.updated_at)}</time>
+          {!loading && !error && threads.length > 0 ? (
+            <ol className="border-t">
+              {threads.map((thread) => (
+                <li className="border-b" key={thread.id}>
+                  <Link
+                    className="group -mx-3 grid grid-cols-1 items-start gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto] rounded-2xl px-3 py-4 outline-none transition-colors duration-150 hover:bg-secondary/60 focus-visible:ring-2 focus-visible:ring-ring sm:py-6"
+                    href={`/owner/content/${thread.id}`}
+                  >
+                    <div className="flex min-w-0 flex-col gap-2">
+                      <h2 className="font-heading text-[1.2rem] leading-snug font-normal tracking-[-0.015em] text-balance break-words sm:text-[1.3rem]">{thread.title}</h2>
+                      <p className="line-clamp-2 max-w-3xl text-sm/relaxed text-muted-foreground">
+                        {thread.matched_snippets?.[0] || thread.last_message_preview || "No messages yet."}
+                      </p>
+                      <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+                        <span>{thread.owner.display_name}{thread.owner.disabled_at ? " · disabled" : ""}</span>
+                        <span>{thread.message_count} message{thread.message_count === 1 ? "" : "s"}</span>
+                        <span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+                        <MonoValue className="hidden text-[11px] text-faint sm:inline">{thread.id}</MonoValue>
+                      </p>
                     </div>
-                    <h2 className="font-heading text-lg font-semibold tracking-[-0.025em] text-balance sm:text-xl">{thread.title}</h2>
-                    <MonoValue>{thread.id}</MonoValue>
-                  </div>
-                  <CardAction>
-                    <ArrowUpRightIcon className="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </CardAction>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4">
-                  <p className="line-clamp-3 text-xs/relaxed text-muted-foreground sm:text-sm/relaxed">
-                    {thread.matched_snippets?.[0] || thread.last_message_preview || "No messages yet."}
-                  </p>
-                  <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      {thread.message_count} message{thread.message_count === 1 ? "" : "s"} · Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}
-                    </span>
-                    <span className="flex flex-wrap gap-1.5">
-                      {visibilityLabels(thread.visibility_summary).map((label, index) => (
-                        <Badge variant={label === "Public" ? "default" : "outline"} key={`${label}-${index}`}>{label}</Badge>
-                      ))}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          )) : null}
+                    <div className="flex flex-row-reverse items-center justify-end gap-3 sm:flex-col sm:items-end sm:gap-2.5 sm:pt-1.5">
+                      <time className="font-mono text-[11.5px] tracking-[0.02em] whitespace-nowrap text-muted-foreground" dateTime={thread.updated_at}>
+                        {formatDate(thread.updated_at)}
+                      </time>
+                      <span className="flex flex-wrap justify-end gap-1.5">
+                        {visibilityLabels(thread.visibility_summary).map((label, index) => (
+                          <Badge variant="outline" className={label === "Public" ? "border-signal/40 text-signal" : undefined} key={`${label}-${index}`}>{label}</Badge>
+                        ))}
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          ) : null}
         </section>
 
         {!loading && !error && (page.previous_cursor !== undefined || page.next_cursor !== undefined) ? (
           <div className="flex flex-wrap items-center justify-center gap-3 border-t pt-6">
             <Button variant="outline" type="button" disabled={page.previous_cursor === undefined} onClick={() => setCursor(page.previous_cursor ?? "")}>Newer</Button>
-            <span className="font-mono text-[0.68rem] text-muted-foreground">Showing {page.offset + 1}–{page.offset + threads.length}</span>
+            <span className="font-mono text-[11.5px] tracking-[0.02em] text-muted-foreground">Showing {page.offset + 1}–{page.offset + threads.length}</span>
             <Button variant="outline" type="button" disabled={page.next_cursor === undefined} onClick={() => setCursor(page.next_cursor ?? "")}>Older</Button>
           </div>
         ) : null}
@@ -347,22 +339,17 @@ export function OwnerContentView() {
 
 function OwnerContentSkeleton() {
   return (
-    <div className="grid gap-3" aria-label="Loading deployment-wide content" aria-busy="true">
-      {Array.from({ length: 3 }).map((_, index) => (
-        <Card key={index}>
-          <CardHeader className="border-b">
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-3 w-52" />
-              <Skeleton className="h-6 w-2/3" />
-              <Skeleton className="h-3 w-40" />
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-3">
-            <Skeleton className="h-3 w-full" />
+    <ol className="border-t" aria-label="Loading deployment-wide content" aria-busy="true">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <li className="flex items-start justify-between gap-6 border-b py-6" key={index}>
+          <div className="flex flex-1 flex-col gap-3">
+            <Skeleton className="h-6 w-3/5" />
             <Skeleton className="h-3 w-4/5" />
-          </CardContent>
-        </Card>
+            <Skeleton className="h-3 w-56" />
+          </div>
+          <Skeleton className="h-3 w-32" />
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }

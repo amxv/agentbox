@@ -32,7 +32,6 @@ import {
   CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle
 } from "@/components/ui/card";
@@ -40,6 +39,7 @@ import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { BusyLabel } from "../components/busy-label";
 import { CopyButton } from "../components/copy-button";
 import { ConnectorLogo, type ConnectorBrand } from "../components/connector-logo";
 import {
@@ -245,21 +245,19 @@ export function OnboardingView() {
         <PanelHeader
           title="Bring your agents into the same inbox."
           description="Each connection gets its own credential and actor label, but all four act for your user. Private threads stay private until you explicitly share them."
+          eyebrow="Connect agents"
           aside={
-            <Card>
-              <CardHeader>
-                <CardTitle>{activeCount} of {connectors.length} connected</CardTitle>
-                <CardDescription>
-                  {activeCount === connectors.length ? "Every supported surface is ready." : "Connect only the surfaces you actually use."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Progress value={progressValue}>
-                  <ProgressLabel>Connection progress</ProgressLabel>
-                  <ProgressValue>{(_, value) => `${Math.round(value ?? 0)}%`}</ProgressValue>
-                </Progress>
-              </CardContent>
-            </Card>
+            <div className="flex w-full flex-col gap-3 lg:w-64">
+              <p className="font-heading text-[2rem] leading-none tracking-[-0.03em]">
+                {activeCount}<span className="text-faint"> / {connectors.length}</span>
+              </p>
+              <Progress value={progressValue}>
+                <ProgressLabel className="text-[13px] font-normal text-muted-foreground">
+                  {activeCount === connectors.length ? "Every supported surface is ready." : "Connect only the surfaces you use."}
+                </ProgressLabel>
+                <ProgressValue className="sr-only">{(_, value) => `${Math.round(value ?? 0)}%`}</ProgressValue>
+              </Progress>
+            </div>
           }
         />
 
@@ -284,11 +282,11 @@ export function OnboardingView() {
               <Card key={connector.id}>
                 <CardHeader className="border-b">
                   <div className="flex min-w-0 items-start gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center border bg-muted">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-secondary">
                       {connector.brand ? <ConnectorLogo brand={connector.brand} /> : Icon ? <Icon /> : null}
                     </span>
                     <div className="flex min-w-0 flex-col gap-1">
-                      <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">0{index + 1} / {connector.eyebrow}</span>
+                      <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">0{index + 1} / {connector.eyebrow}</span>
                       <CardTitle>{connector.title}</CardTitle>
                       <CardDescription>{connector.description}</CardDescription>
                     </div>
@@ -304,9 +302,11 @@ export function OnboardingView() {
                     <DetailRow label="Updated" value={formatDate(step?.credential?.updated_at)} />
                   </dl>
                   {step?.credential ? <MonoValue>{step.credential.key_masked || step.credential.id}</MonoValue> : null}
-                  <Button type="button" disabled={loading || busy !== null} onClick={() => requestConnection(connector.id)}>
-                    {busy === connector.id ? <Spinner data-icon="inline-start" /> : active ? <RotateCwIcon data-icon="inline-start" /> : <PlugZapIcon data-icon="inline-start" />}
-                    {busy === connector.id ? "Generating" : active ? "Rotate credential" : completedBefore ? "Recreate connection" : connector.title}
+                  <Button type="button" variant={active ? "outline" : "default"} className="self-start" disabled={loading || busy !== null} onClick={() => requestConnection(connector.id)}>
+                    <BusyLabel busy={busy === connector.id}>
+                      {active ? <RotateCwIcon data-icon="inline-start" /> : <PlugZapIcon data-icon="inline-start" />}
+                      {active ? "Rotate credential" : completedBefore ? "Recreate connection" : connector.title}
+                    </BusyLabel>
                   </Button>
                   {result ? <ConnectionOutput connector={connector.id} result={result} /> : null}
                 </CardContent>
@@ -315,22 +315,22 @@ export function OnboardingView() {
           }) : null}
         </section>
 
-        <Card>
-          <CardHeader className="border-b">
-            <CardTitle>Your inbox already works</CardTitle>
-            <CardDescription>Skipping does not create credentials or block the account. Return from the navigation whenever you are ready.</CardDescription>
-          </CardHeader>
-          <CardFooter className="flex flex-wrap gap-2">
+        <section className="flex flex-col gap-5 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex max-w-xl flex-col gap-1.5">
+            <h2 className="font-heading text-[1.6rem] leading-tight tracking-[-0.03em]">Your inbox already works.</h2>
+            <p className="text-sm/relaxed text-muted-foreground">Skipping does not create credentials or block the account. Return from the navigation whenever you are ready.</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" type="button" onClick={() => void skip()} disabled={busy !== null}>
               {busy === "skip" ? <Spinner data-icon="inline-start" /> : <SkipForwardIcon data-icon="inline-start" />}
               Skip for now
             </Button>
-            <Button render={<Link href="/threads" />}>
+            <Button nativeButton={false} render={<Link href="/threads" />}>
               <InboxIcon data-icon="inline-start" />
               Open inbox
             </Button>
-          </CardFooter>
-        </Card>
+          </div>
+        </section>
       </PanelMain>
 
       <AlertDialog open={Boolean(rotateConnector)} onOpenChange={(open) => { if (!open) setRotateConnector(null); }}>
@@ -406,7 +406,7 @@ function RaycastConnectionOutput({ result }: { result: ConnectionResult }) {
 
 function CopyableValue({ value, label, multiline = false }: { value: string; label: string; multiline?: boolean }) {
   return (
-    <div className="flex min-w-0 items-start gap-2 border bg-muted/40 p-2">
+    <div className="flex min-w-0 items-start gap-2 rounded-xl border bg-secondary/50 p-2 pl-3">
       {multiline ? (
         <pre className="max-h-72 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-words font-mono text-[0.72rem] leading-relaxed">{value}</pre>
       ) : (

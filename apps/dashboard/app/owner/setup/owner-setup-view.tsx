@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthShell } from "../../login/auth-shell";
 import styles from "../../login/auth.module.css";
+import { BusyLabel } from "../../components/busy-label";
 
 export function OwnerSetupView() {
   const router = useRouter();
@@ -61,7 +62,7 @@ export function OwnerSetupView() {
           <label className={styles.label}>Confirm password<input autoComplete="new-password" className={styles.input} value={confirmPassword} onChange={(event)=>setConfirmPassword(event.target.value)} placeholder="Repeat password" type="password"/></label>
         </div>
         {error && <div className={styles.error} role="alert"><strong>Owner setup failed.</strong><span>{error}</span></div>}
-        <button className={styles.submit} type="submit" disabled={loading || !complete}>{loading ? "Securing owner…" : "Create owner session"}</button>
+        <button className={styles.submit} type="submit" disabled={loading || !complete}><BusyLabel busy={loading}>Create owner session</BusyLabel></button>
         <p className={styles.note}>One-time token. Keep it private.</p>
       </form>
     </AuthShell>

@@ -364,7 +364,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
           <section className="flex flex-col gap-3" aria-label="Public read-only link">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex flex-col gap-1">
-                <h3 className="font-heading text-sm font-semibold">Public read-only link</h3>
+                <h3 className="text-sm font-medium">Public read-only link</h3>
                 <p className="text-xs/relaxed text-muted-foreground">Anyone with the live URL can read the thread and download attachments. They cannot post or change visibility.</p>
               </div>
               <Badge variant={publicLink ? "default" : "outline"}>{publicLink ? "Live" : "Off"}</Badge>
@@ -392,7 +392,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
                     <InputGroupButton size="icon-sm" aria-label="Copy public URL" onClick={() => void copyPublicURL()}>
                       {copied ? <CheckIcon /> : <ClipboardIcon />}
                     </InputGroupButton>
-                    <InputGroupButton size="sm" variant="outline" render={<a href={generatedPublicURL} target="_blank" rel="noreferrer" />}>
+                    <InputGroupButton size="sm" variant="outline" nativeButton={false} render={<a href={generatedPublicURL} target="_blank" rel="noreferrer" />}>
                       Open
                     </InputGroupButton>
                   </InputGroupAddon>
@@ -410,6 +410,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
                     <InputGroupButton
                       size="sm"
                       variant="outline"
+                      nativeButton={false}
                       render={<a href={visibility?.public_markdown_url || `${generatedPublicURL}.md`} target="_blank" rel="noreferrer" />}
                     >
                       Markdown

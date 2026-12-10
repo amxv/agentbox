@@ -1,245 +1,182 @@
 @import "tailwindcss";
-
-/*
- * Legacy hand-written stylesheet.
- *
- * Still owns the public/unauthenticated surfaces (marketing root, login,
- * signup, setup, public share pages). The signed-in panel is being migrated to
- * Tailwind + shadcn/ui; delete rules from here as each page converts.
- */
-@import "./legacy.css";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/*
- ---break---
- */
+
 @custom-variant dark (&:is(.dark *));
+
 /*
- ---break---
+ * One design system for every surface: paper, ink, hairlines, and one accent.
+ *
+ * The --pub-* palette is the source of truth. The shadcn tokens below are
+ * aliases of it, so public CSS modules and Tailwind/shadcn components on the
+ * signed-in panel always read the same colors and typefaces.
  */
 :root {
-    --background: oklch(0.985 0.004 80);
-    --foreground: oklch(0.19 0.012 270);
-    --card: oklch(0.997 0.002 80);
-    --card-foreground: oklch(0.19 0.012 270);
-    --popover: oklch(0.997 0.002 80);
-    --popover-foreground: oklch(0.19 0.012 270);
-    --primary: oklch(0.5 0.17 255);
-    --primary-foreground: oklch(0.99 0.002 80);
-    --secondary: oklch(0.95 0.006 80);
-    --secondary-foreground: oklch(0.24 0.014 270);
-    --muted: oklch(0.95 0.006 80);
-    --muted-foreground: oklch(0.49 0.018 270);
-    --accent: oklch(0.93 0.026 255);
-    --accent-foreground: oklch(0.31 0.11 255);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.89 0.008 80);
-    --input: oklch(0.87 0.01 80);
-    --ring: oklch(0.58 0.14 255);
-    --chart-1: oklch(0.855 0.138 181.071);
-    --chart-2: oklch(0.704 0.14 182.503);
-    --chart-3: oklch(0.6 0.118 184.704);
-    --chart-4: oklch(0.511 0.096 186.391);
-    --chart-5: oklch(0.437 0.078 188.216);
-    --radius: 0.45rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.141 0.005 285.823);
-    --sidebar-primary: oklch(0.21 0.006 285.885);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.967 0.001 286.375);
-    --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-    --sidebar-border: oklch(0.92 0.004 286.32);
-    --sidebar-ring: oklch(0.705 0.015 286.067);
-    --panel-code-bg: oklch(0.965 0.006 80);
-    --panel-code-foreground: oklch(0.22 0.014 270);
-    --panel-inline-code-bg: oklch(0.925 0.014 80);
-    --panel-active-bg: oklch(0.93 0.026 255);
-    --panel-active-foreground: oklch(0.31 0.11 255);
-    --panel-active-border: oklch(0.75 0.08 255 / 42%);
-    --panel-logo-filter: none;
+  --pub-bg: #fbfaf8;
+  --pub-surface: #ffffff;
+  --pub-wash: #f3f1ec;
+  --pub-ink: #17181b;
+  --pub-muted: #696b71;
+  --pub-faint: #a2a3a8;
+  --pub-line: #e6e3dd;
+  --pub-line-strong: #d2cfc7;
+  --pub-accent: #4346d3;
+  --pub-danger: #b2453c;
+  --pub-success: #2f7a4f;
+  --pub-display: var(--font-pub-display), "Iowan Old Style", Georgia, serif;
+  --pub-sans: var(--font-pub-sans), ui-sans-serif, system-ui, sans-serif;
+  --pub-mono: var(--font-pub-mono), ui-monospace, "SF Mono", monospace;
+  --pub-gutter: clamp(20px, 5vw, 64px);
+  --pub-ease: cubic-bezier(.2, .7, .1, 1);
+
+  --background: var(--pub-bg);
+  --foreground: var(--pub-ink);
+  --card: var(--pub-surface);
+  --card-foreground: var(--pub-ink);
+  --popover: var(--pub-surface);
+  --popover-foreground: var(--pub-ink);
+  --primary: var(--pub-ink);
+  --primary-foreground: var(--pub-bg);
+  --secondary: var(--pub-wash);
+  --secondary-foreground: var(--pub-ink);
+  --muted: var(--pub-wash);
+  --muted-foreground: var(--pub-muted);
+  --accent: var(--pub-wash);
+  --accent-foreground: var(--pub-ink);
+  --destructive: var(--pub-danger);
+  --border: var(--pub-line);
+  --input: var(--pub-line-strong);
+  --ring: var(--pub-accent);
+  --chart-1: var(--pub-accent);
+  --chart-2: #7a7cf0;
+  --chart-3: #2f7a4f;
+  --chart-4: #c27a2c;
+  --chart-5: #b2453c;
+  --radius: 0.75rem;
+
+  --panel-code-bg: var(--pub-wash);
+  --panel-code-foreground: var(--pub-ink);
+  --panel-logo-filter: none;
+
+  --hljs-comment: #8a8b90;
+  --hljs-keyword: #4346d3;
+  --hljs-name: #b2453c;
+  --hljs-literal: #1f6f9c;
+  --hljs-string: #2f7a4f;
+  --hljs-attr: #a15a1e;
+  --hljs-title: #6b3fb8;
+  --hljs-built-in: #a15a1e;
+  --hljs-meta: #2f7a4f;
+  --hljs-tag: #4346d3;
+
+  color-scheme: light;
 }
-/*
- ---break---
- */
+
 .dark {
-    --background: oklch(0.16 0.012 270);
-    --foreground: oklch(0.94 0.006 80);
-    --card: oklch(0.195 0.014 270);
-    --card-foreground: oklch(0.94 0.006 80);
-    --popover: oklch(0.205 0.014 270);
-    --popover-foreground: oklch(0.94 0.006 80);
-    --primary: oklch(0.76 0.095 78);
-    --primary-foreground: oklch(0.18 0.015 270);
-    --secondary: oklch(0.245 0.014 270);
-    --secondary-foreground: oklch(0.94 0.006 80);
-    --muted: oklch(0.245 0.014 270);
-    --muted-foreground: oklch(0.7 0.018 80);
-    --accent: oklch(0.31 0.038 78);
-    --accent-foreground: oklch(0.95 0.018 80);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 12%);
-    --input: oklch(1 0 0 / 17%);
-    --ring: oklch(0.76 0.095 78);
-    --chart-1: oklch(0.855 0.138 181.071);
-    --chart-2: oklch(0.704 0.14 182.503);
-    --chart-3: oklch(0.6 0.118 184.704);
-    --chart-4: oklch(0.511 0.096 186.391);
-    --chart-5: oklch(0.437 0.078 188.216);
-    --sidebar: oklch(0.21 0.006 285.885);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.274 0.006 286.033);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.552 0.016 285.938);
-    --panel-code-bg: oklch(0.125 0.012 270);
-    --panel-code-foreground: oklch(0.9 0.008 80);
-    --panel-inline-code-bg: oklch(0.285 0.02 270);
-    --panel-active-bg: oklch(0.32 0.045 78);
-    --panel-active-foreground: oklch(0.96 0.02 80);
-    --panel-active-border: oklch(0.7 0.075 78 / 58%);
-    --panel-logo-filter: invert(1);
+  --pub-bg: #0f0f12;
+  --pub-surface: #16161a;
+  --pub-wash: #1a1a1f;
+  --pub-ink: #eeede9;
+  --pub-muted: #96979d;
+  --pub-faint: #5f6066;
+  --pub-line: #25252a;
+  --pub-line-strong: #37373d;
+  --pub-accent: #aab4ff;
+  --pub-danger: #f0958c;
+  --pub-success: #8fd3a8;
+
+  --chart-2: #6e74d8;
+  --chart-3: #8fd3a8;
+  --chart-4: #e3a868;
+  --chart-5: #f0958c;
+  --panel-logo-filter: invert(1);
+
+  --hljs-comment: #6f7077;
+  --hljs-keyword: #aab4ff;
+  --hljs-name: #f0958c;
+  --hljs-literal: #8cc8ef;
+  --hljs-string: #8fd3a8;
+  --hljs-attr: #e3a868;
+  --hljs-title: #cdb4ff;
+  --hljs-built-in: #e3a868;
+  --hljs-meta: #8fd3a8;
+  --hljs-tag: #aab4ff;
+
+  color-scheme: dark;
 }
-/*
- ---break---
- */
+
 @theme inline {
-    --font-sans: var(--font-panel-sans);
-    --font-heading: var(--font-panel-heading);
-    --color-sidebar-ring: var(--sidebar-ring);
-    --color-sidebar-border: var(--sidebar-border);
-    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-    --color-sidebar-accent: var(--sidebar-accent);
-    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-    --color-sidebar-primary: var(--sidebar-primary);
-    --color-sidebar-foreground: var(--sidebar-foreground);
-    --color-sidebar: var(--sidebar);
-    --color-chart-5: var(--chart-5);
-    --color-chart-4: var(--chart-4);
-    --color-chart-3: var(--chart-3);
-    --color-chart-2: var(--chart-2);
-    --color-chart-1: var(--chart-1);
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
-    --color-destructive: var(--destructive);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
+  --font-sans: var(--pub-sans);
+  --font-heading: var(--pub-display);
+  --font-mono: var(--pub-mono);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  /* Design-system extras: the single accent, a fainter ink, and the strong hairline. */
+  --color-signal: var(--pub-accent);
+  --color-faint: var(--pub-faint);
+  --color-line-strong: var(--pub-line-strong);
+  --color-success: var(--pub-success);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.2);
+  --radius-2xl: calc(var(--radius) * 1.6);
+  --radius-3xl: calc(var(--radius) * 2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
-/*
- ---break---
- */
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
-    }
-  body {
-    @apply bg-background text-foreground;
-    }
-  button:not(:disabled), [role="button"]:not(:disabled) {
-    cursor: pointer;
-    }
+  }
   html {
     @apply font-sans;
-    }
+  }
+  body {
+    @apply bg-background text-foreground;
+    line-height: 1.6;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--pub-accent) 22%, transparent);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
-/*
- * The legacy public site was authored against a 14px root. The signed-in
- * panel intentionally runs at a slightly larger optical scale so its dense
- * operational UI reads more like the browser at 110% zoom without changing
- * any of the public pages.
- */
-html:has([data-panel-root]) {
-  font-size: 15px;
-}
-
-/* Public pages size their type from a standard 16px root. */
-html:has([data-public-root]) {
-  font-size: 16px;
-}
-
+/* Signed-in panel root. */
 [data-panel-root] {
+  display: flex;
   min-height: 100svh;
+  flex-direction: column;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-panel-sans), sans-serif;
-  line-height: 1.6;
-}
-
-.panel-nav-shell {
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
-  backdrop-filter: blur(18px) saturate(120%);
-}
-
-.panel-brand {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 0.7rem;
-  color: var(--foreground);
-  text-decoration: none;
-}
-
-.panel-brand:hover {
-  color: var(--foreground);
-}
-
-.panel-brand-mark,
-.panel-menu-mark {
-  display: block;
-  flex: none;
-}
-
-.panel-brand-mark {
-  width: 1.9rem;
-  height: 1.9rem;
-}
-
-.panel-menu-mark {
-  width: 1.35rem;
-  height: 1.35rem;
-}
-
-.panel-brand-name {
-  font-size: 0.98rem;
-  font-weight: 650;
-  letter-spacing: -0.02em;
-}
-
-.panel-account-avatar {
-  display: inline-flex;
-  width: 1.45rem;
-  height: 1.45rem;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-  font-size: 0.62rem;
-  font-weight: 700;
 }
 
 .panel-connector-logo {
@@ -249,274 +186,157 @@ html:has([data-public-root]) {
   filter: var(--panel-logo-filter);
 }
 
-/* The legacy stylesheet is intentionally unlayered, so signed-in primitives
- * need a small unlayered semantic bridge to keep their token colors intact. */
-[data-panel-root] [data-slot="button"][data-variant="default"] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--primary-foreground);
+@keyframes panel-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
 }
 
-[data-panel-root] [data-slot="button"][data-variant="default"]:hover {
-  border-color: color-mix(in oklch, var(--primary), var(--foreground) 10%);
-  background: color-mix(in oklch, var(--primary), var(--foreground) 10%);
-  color: var(--primary-foreground);
+.panel-enter {
+  animation: panel-enter 700ms var(--pub-ease) both;
 }
 
-[data-panel-root] [data-slot="button"][data-variant="outline"],
-[data-panel-root] [data-slot="button"][data-variant="ghost"] {
-  color: var(--foreground);
+@media (prefers-reduced-motion: reduce) {
+  .panel-enter { animation: none; }
 }
 
-[data-panel-root] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active] {
-  border-color: transparent;
-  background: transparent;
-  color: var(--foreground);
-}
-
-[data-panel-root] [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"][data-active]::after {
-  background: var(--primary);
-}
-
-[data-panel-root] [data-slot="toggle"][aria-pressed="true"],
-[data-panel-root] [data-slot="toggle"][data-state="on"],
-[data-panel-root] [data-slot="toggle"][data-pressed],
-[data-panel-root] [data-slot="toggle-group-item"][aria-pressed="true"],
-[data-panel-root] [data-slot="toggle-group-item"][data-state="on"],
-[data-panel-root] [data-slot="toggle-group-item"][data-pressed] {
-  border-color: var(--panel-active-border);
-  background: var(--panel-active-bg);
-  color: var(--panel-active-foreground);
-}
-
-[data-panel-root] [data-slot="toggle"][aria-pressed="true"] svg,
-[data-panel-root] [data-slot="toggle"][data-state="on"] svg,
-[data-panel-root] [data-slot="toggle"][data-pressed] svg,
-[data-panel-root] [data-slot="toggle-group-item"][aria-pressed="true"] svg,
-[data-panel-root] [data-slot="toggle-group-item"][data-state="on"] svg,
-[data-panel-root] [data-slot="toggle-group-item"][data-pressed] svg {
-  color: currentColor;
-  stroke: currentColor;
-}
-
-/* Base UI can expose pressed state through `aria-pressed`, `data-state`, or
- * `data-pressed` depending on the primitive and render path. Keep the
- * external theme controls on the same semantic palette as the signed-in
- * panel instead of falling back to the legacy dark-mode `--accent` token. */
-[data-slot="toggle"][aria-pressed="true"],
-[data-slot="toggle"][data-state="on"],
-[data-slot="toggle"][data-pressed] {
-  border-color: var(--panel-active-border);
-  background: var(--panel-active-bg);
-  color: var(--panel-active-foreground);
-}
-
-[data-slot="toggle"][aria-pressed="true"] svg,
-[data-slot="toggle"][data-state="on"] svg,
-[data-slot="toggle"][data-pressed] svg {
-  color: var(--panel-active-foreground);
-  stroke: var(--panel-active-foreground);
-  opacity: 1;
-}
-
-[data-panel-root] [data-slot="dropdown-menu-item"][data-current="true"] {
-  background: var(--panel-active-bg);
-  color: var(--panel-active-foreground);
-}
-
-/* Theme selection is deliberately keyed off our controlled value instead of
- * Base UI's private pressed-state attributes. This keeps the control stable
- * across Base UI releases and guarantees readable selected icons in both
- * resolved system-dark mode and an explicitly selected dark mode. */
-.app-theme-switcher {
-  box-sizing: border-box;
-  height: 42px !important;
-  min-height: 42px !important;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md) !important;
-}
-
-.app-theme-switcher .app-theme-switcher__item {
-  box-sizing: border-box;
-  width: 42px;
-  height: 40px !important;
-  min-width: 42px;
-  min-height: 40px !important;
-  border-block: 0 !important;
-  color: var(--muted-foreground) !important;
-}
-
-.app-theme-switcher .app-theme-switcher__item[data-active="true"] {
-  border-color: var(--panel-active-border) !important;
-  background: var(--panel-active-bg) !important;
-  color: var(--panel-active-foreground) !important;
-}
-
-.app-theme-switcher[data-resolved-theme="dark"] .app-theme-switcher__item[data-active="true"] {
-  border-color: oklch(0.7 0.075 78 / 58%) !important;
-  background: oklch(0.32 0.045 78) !important;
-  color: oklch(0.96 0.02 80) !important;
-}
-
-.app-theme-switcher .app-theme-switcher__item[data-active="true"] svg {
-  color: currentColor !important;
-  stroke: currentColor !important;
-  opacity: 1 !important;
-}
-
-.app-theme-switcher--compact {
-  height: 32px !important;
-  min-height: 32px !important;
-}
-
-.app-theme-switcher--compact .app-theme-switcher__item {
-  width: 32px;
-  height: 30px !important;
-  min-width: 32px;
-  min-height: 30px !important;
-}
-
-.panel-message-trigger {
-  background: var(--card);
-  color: var(--card-foreground);
-}
-
-.panel-message-trigger:hover,
-.panel-message-trigger[aria-expanded="true"] {
-  background: var(--secondary);
-  color: var(--secondary-foreground);
-}
-
-.panel-message-preview,
-.panel-message-meta {
-  color: var(--muted-foreground);
-}
-
-/* Reader typography: the spacious cadence of the original reader, using the
- * new design tokens and shadcn controls around it. */
+/*
+ * Reader typography for messages and Markdown attachments: a quiet serif
+ * hierarchy, hairline structure, and mono only for code and labels.
+ */
 .agentbox-markdown {
   min-width: 0;
   color: var(--foreground);
   font-size: 1rem;
-  line-height: 1.78;
+  line-height: 1.72;
   overflow-wrap: anywhere;
 }
 
-.agentbox-markdown > :first-child {
-  margin-top: 0;
-}
+.agentbox-markdown > :first-child { margin-top: 0; }
+.agentbox-markdown > :last-child { margin-bottom: 0; }
 
-.agentbox-markdown > :last-child {
-  margin-bottom: 0;
-}
-
-.agentbox-markdown :where(p, ul, ol, blockquote, table) {
-  margin-block: 1.25rem;
+.agentbox-markdown :where(p, ul, ol, blockquote, table, details) {
+  margin-block: 1.1rem;
 }
 
 .agentbox-markdown :where(h1, h2, h3, h4, h5, h6) {
   color: var(--foreground);
-  font-family: var(--font-panel-heading), serif;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.18;
+  font-family: var(--pub-display);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
   text-wrap: balance;
 }
 
 .agentbox-markdown h1 {
-  margin-block: 3rem 1.35rem;
-  font-size: 2.2rem;
-  letter-spacing: -0.05em;
+  margin-block: 2rem 0.9rem;
+  font-size: 1.85rem;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 
 .agentbox-markdown h2 {
-  margin-block: 2.75rem 1.25rem;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 0.65rem;
-  font-size: 1.8rem;
-  letter-spacing: -0.045em;
+  margin-block: 2.25rem 0.8rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.25rem;
+  font-size: 1.45rem;
+  letter-spacing: -0.025em;
 }
 
 .agentbox-markdown h3 {
-  margin-block: 2.25rem 1rem;
-  font-size: 1.45rem;
+  margin-block: 1.75rem 0.6rem;
+  font-size: 1.2rem;
 }
 
 .agentbox-markdown h4 {
-  margin-block: 1.9rem 0.85rem;
-  font-size: 1.18rem;
-  letter-spacing: -0.02em;
-}
-
-.agentbox-markdown h5,
-.agentbox-markdown h6 {
-  margin-block: 1.65rem 0.75rem;
-  font-size: 1rem;
+  margin-block: 1.4rem 0.5rem;
+  font-family: var(--pub-sans);
+  font-size: 1.02rem;
+  font-weight: 600;
   letter-spacing: -0.01em;
 }
 
-.agentbox-markdown :where(ul, ol) {
-  padding-left: 1.65rem;
+.agentbox-markdown :where(h5, h6) {
+  margin-block: 1.6rem 0.7rem;
+  color: var(--muted-foreground);
+  font-family: var(--pub-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.agentbox-markdown ul {
-  list-style: disc;
-}
-
-.agentbox-markdown ol {
-  list-style: decimal;
-}
-
-.agentbox-markdown li {
-  padding-left: 0.25rem;
-}
-
-.agentbox-markdown li + li {
-  margin-top: 0.45rem;
-}
-
-.agentbox-markdown li > :where(ul, ol) {
-  margin-block: 0.55rem;
-}
+.agentbox-markdown :where(strong, b) { font-weight: 600; }
+.agentbox-markdown :where(ul, ol) { padding-left: 1.45rem; }
+.agentbox-markdown ul { list-style: disc; }
+.agentbox-markdown ol { list-style: decimal; }
+.agentbox-markdown li { padding-left: 0.2rem; }
+.agentbox-markdown li::marker { color: var(--pub-faint); }
+.agentbox-markdown li + li { margin-top: 0.35rem; }
+.agentbox-markdown li > :where(ul, ol) { margin-block: 0.45rem; }
+.agentbox-markdown li > p { margin-block: 0.4rem; }
+.agentbox-markdown input[type="checkbox"] { margin-right: 0.45rem; accent-color: var(--pub-ink); }
 
 .agentbox-markdown blockquote {
-  border-left: 3px solid color-mix(in oklch, var(--foreground), transparent 70%);
-  padding: 0.15rem 0 0.15rem 1.35rem;
+  border-left: 2px solid var(--pub-line-strong);
+  padding: 0.1rem 0 0.1rem 1.2rem;
   color: var(--muted-foreground);
 }
 
 .agentbox-markdown a {
   color: var(--foreground);
-  font-weight: 550;
   text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, var(--foreground), transparent 55%);
-  text-underline-offset: 0.25rem;
+  text-decoration-color: color-mix(in srgb, var(--foreground) 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
 }
 
 .agentbox-markdown a:hover {
-  color: var(--foreground);
-  text-decoration-color: var(--foreground);
+  color: var(--pub-accent);
+  text-decoration-color: currentColor;
 }
 
-.agentbox-inline-code {
-  border: 1px solid color-mix(in oklch, var(--border), var(--foreground) 8%);
-  border-radius: 0.2rem;
-  background: var(--panel-inline-code-bg);
-  color: var(--foreground);
-  padding: 0.12em 0.38em;
-  font-family: var(--font-agentbox-mono), var(--font-mono), monospace;
-  font-size: 0.9em;
+.agentbox-markdown :where(kbd) {
+  border: 1px solid var(--pub-line-strong);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  padding: 0.05em 0.4em;
+  font-family: var(--pub-mono);
+  font-size: 0.82em;
+}
+
+.agentbox-markdown :where(sub, sup) { font-size: 0.75em; }
+.agentbox-markdown :where(mark) { background: color-mix(in srgb, var(--pub-accent) 18%, transparent); color: inherit; border-radius: 3px; padding: 0 0.15em; }
+
+.agentbox-markdown details {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.7rem 1rem;
+}
+
+.agentbox-markdown details > summary {
+  cursor: pointer;
   font-weight: 500;
+}
+
+.agentbox-markdown details[open] > summary { margin-bottom: 0.6rem; }
+
+.agentbox-inline-code {
+  border-radius: 6px;
+  background: var(--pub-wash);
+  color: var(--foreground);
+  padding: 0.12em 0.4em;
+  font-family: var(--pub-mono);
+  font-size: 0.86em;
   white-space: break-spaces;
 }
 
 .agentbox-code-card {
   min-width: 0;
-  margin-block: 1.75rem;
+  margin-block: 1.5rem;
   overflow: hidden;
   border: 1px solid var(--border);
-  background: var(--card);
+  border-radius: 14px;
+  background: var(--panel-code-bg);
 }
 
 .agentbox-code-toolbar {
@@ -525,19 +345,23 @@ html:has([data-public-root]) {
   justify-content: space-between;
   gap: 1rem;
   border-bottom: 1px solid var(--border);
-  padding: 0.8rem 1rem;
+  padding: 0.4rem 0.5rem 0.4rem 1rem;
+  color: var(--muted-foreground);
+  font-family: var(--pub-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .agentbox-code-block {
   min-width: 0;
   margin: 0;
   overflow-x: auto;
-  background: var(--panel-code-bg);
   color: var(--panel-code-foreground);
-  padding: 1.35rem;
-  font-family: var(--font-agentbox-mono), var(--font-mono), monospace;
-  font-size: 0.88rem;
-  line-height: 1.72;
+  padding: 1.1rem 1.2rem;
+  font-family: var(--pub-mono);
+  font-size: 0.84rem;
+  line-height: 1.7;
   white-space: pre;
 }
 
@@ -549,96 +373,124 @@ html:has([data-public-root]) {
 
 .agentbox-table-wrap {
   min-width: 0;
-  margin-block: 1.75rem;
+  margin-block: 1.5rem;
   overflow-x: auto;
   border: 1px solid var(--border);
+  border-radius: 14px;
 }
 
 .agentbox-markdown table {
   width: 100%;
   min-width: 34rem;
+  margin: 0;
   border-collapse: collapse;
-  background: var(--card);
-  font-size: 0.92rem;
-  line-height: 1.6;
+  font-size: 0.9rem;
+  line-height: 1.55;
 }
 
-.agentbox-markdown th,
-.agentbox-markdown td {
-  border-right: 1px solid var(--border);
+.agentbox-markdown :where(th, td) {
   border-bottom: 1px solid var(--border);
-  padding: 0.8rem 0.95rem;
+  padding: 0.7rem 0.95rem;
   text-align: left;
   vertical-align: top;
 }
 
 .agentbox-markdown th {
-  background: var(--muted);
-  color: var(--foreground);
-  font-weight: 600;
+  color: var(--muted-foreground);
+  font-family: var(--pub-mono);
+  font-size: 0.7rem;
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.agentbox-markdown :where(th, td):last-child {
-  border-right: 0;
-}
-
-.agentbox-markdown tr:last-child td {
-  border-bottom: 0;
-}
+.agentbox-markdown tr:last-child td { border-bottom: 0; }
 
 .agentbox-markdown hr {
-  margin-block: 2.75rem;
+  margin-block: 2rem;
   border: 0;
   border-top: 1px solid var(--border);
 }
 
+/* A rule followed by a section heading draws one hairline, not two. */
+.agentbox-markdown hr:has(+ h2) { margin-bottom: 1.25rem; }
+.agentbox-markdown hr + h2 { margin-top: 0; border-top: 0; padding-top: 0; }
+
 .agentbox-markdown img {
   max-width: 100%;
-  margin-block: 1.75rem;
+  margin-block: 1.5rem;
   border: 1px solid var(--border);
+  border-radius: 14px;
 }
 
-/* On a phone, controls and timestamps must not steal the message's entire
- * reading width. Keep wide code and data tables scrollable inside the card. */
+/* HTML visuals from `html` fences: a quiet figure with a mono caption. */
+.agentbox-visual {
+  min-width: 0;
+  margin: 1.75rem 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.agentbox-visual-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  padding: 0.4rem 0.5rem 0.4rem 1rem;
+}
+
+.agentbox-visual-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-family: var(--pub-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.agentbox-visual-body { padding: 1.25rem; }
+.agentbox-visual[data-mode="code"] .agentbox-code-block { background: var(--panel-code-bg); }
+
+.agentbox-visual-frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
 @media (max-width: 639px) {
-  [data-panel-root] [data-slot="card-header"]:has(> [data-slot="card-action"] > [data-slot="button"] ~ [data-slot="button"]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .agentbox-visual-body { padding: 0.9rem; }
+}
 
-  [data-panel-root] [data-slot="card-header"]:has(> [data-slot="card-action"] > [data-slot="button"] ~ [data-slot="button"]) > [data-slot="card-action"] {
-    grid-column: 1;
-    grid-row: auto;
-    justify-self: start;
-    max-width: 100%;
-  }
+/* Code highlighting tokens. */
+.hljs { color: var(--panel-code-foreground); background: transparent; }
+.hljs-comment, .hljs-quote { color: var(--hljs-comment); font-style: italic; }
+.hljs-doctag, .hljs-keyword, .hljs-formula { color: var(--hljs-keyword); }
+.hljs-name, .hljs-selector-tag, .hljs-deletion, .hljs-subst { color: var(--hljs-name); }
+.hljs-literal, .hljs-number, .hljs-symbol, .hljs-bullet, .hljs-link { color: var(--hljs-literal); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attribute, .hljs-meta .hljs-string { color: var(--hljs-string); }
+.hljs-attr, .hljs-variable, .hljs-template-variable, .hljs-type, .hljs-selector-class, .hljs-selector-attr, .hljs-selector-pseudo { color: var(--hljs-attr); }
+.hljs-title, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-title.function_ { color: var(--hljs-title); }
+.hljs-built_in, .hljs-function .hljs-title, .hljs-class .hljs-title { color: var(--hljs-built-in); }
+.hljs-meta, .hljs-meta .hljs-keyword, .hljs-meta .hljs-function, .hljs-meta .hljs-title, .hljs-section { color: var(--hljs-meta); }
+.hljs-tag, .hljs-property { color: var(--hljs-tag); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
 
-  [data-panel-root] [data-slot="card-footer"] {
-    flex-wrap: wrap;
-  }
-
-  [data-panel-root] [data-slot="card-title"],
-  [data-panel-root] [data-slot="card-description"] {
-    overflow-wrap: anywhere;
-  }
-
-  [data-panel-root] [data-slot="table-container"] {
-    max-width: 100%;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .agentbox-markdown {
-    font-size: 0.96rem;
-    line-height: 1.65;
-  }
-
-  .agentbox-markdown h1 { font-size: 1.8rem; margin-block: 2rem 1rem; }
-  .agentbox-markdown h2 { font-size: 1.55rem; margin-block: 1.9rem 1rem; }
-  .agentbox-markdown h3 { font-size: 1.3rem; margin-block: 1.6rem 0.75rem; }
-  .agentbox-markdown :where(p, ul, ol, blockquote) { margin-block: 1rem; }
-  .agentbox-markdown :where(ul, ol) { padding-left: 1.3rem; }
-
-  .agentbox-code-toolbar { padding: 0.65rem 0.75rem; }
+@media (max-width: 639px) {
+  .agentbox-markdown { font-size: 0.97rem; line-height: 1.66; }
+  .agentbox-markdown h1 { font-size: 1.55rem; margin-block: 1.6rem 0.75rem; }
+  .agentbox-markdown h2 { font-size: 1.28rem; margin-block: 1.8rem 0.7rem; padding-top: 1rem; }
+  .agentbox-markdown h3 { font-size: 1.1rem; margin-block: 1.4rem 0.5rem; }
+  .agentbox-markdown :where(p, ul, ol, blockquote) { margin-block: 0.95rem; }
+  .agentbox-markdown :where(ul, ol) { padding-left: 1.2rem; }
   .agentbox-code-block { padding: 0.9rem; font-size: 0.78rem; }
-  .agentbox-markdown th, .agentbox-markdown td { padding: 0.65rem; }
+  .agentbox-markdown :where(th, td) { padding: 0.6rem 0.7rem; }
 }

@@ -9,23 +9,18 @@ import {
   DownloadIcon,
   EyeIcon,
   FileTextIcon,
+  HashIcon,
   MessageSquareIcon,
   PlusIcon,
   ShieldAlertIcon,
-  WandSparklesIcon
+  WandSparklesIcon,
+  XIcon
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
-} from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -41,19 +36,24 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { BusyLabel } from "../../components/busy-label";
 import { CopyButton } from "../../components/copy-button";
 import { ThreadLinkMenu } from "../../components/thread-link-menu";
 import { MessageContent } from "./message-content";
 import { MessageComposer } from "../../components/message-composer";
 import { postDashboardMessage } from "../../components/agentbox-write";
-import { fetchSession } from "../../components/session";
+import { fetchCached, readCache, UnauthorizedError } from "../../components/api-cache";
+import { threadViewPath } from "../../components/api-paths";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
-import { MonoValue, PanelHeader, PanelMain } from "../../components/panel-shell";
+import { MonoValue, PanelEyebrow, PanelMain } from "../../components/panel-shell";
 
 const THREAD_POLL_INTERVAL_MS = 60_000;
+
+/** Attachment contents never change, so a preview read once is kept for the tab's lifetime. */
+const markdownPreviewCache = new Map<string, string>();
 const LARGE_MARKDOWN_THRESHOLD = 300_000;
 
 type Asset = {
@@ -141,13 +141,19 @@ function isMarkdownAsset(asset: Asset) {
   return /\.(md|markdown|mdown|mkd)$/i.test(asset.file_name);
 }
 
+type ThreadViewResponse = { thread: Thread };
+
+function initiallyExpanded(thread: Thread | null | undefined) {
+  return new Set(thread?.messages.length === 1 ? [thread.messages[0].id] : []);
+}
+
 export function ThreadView({ threadId }: { threadId: string }) {
   const router = useRouter();
-  const [thread, setThread] = useState<Thread | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [thread, setThread] = useState<Thread | null>(() => readCache<ThreadViewResponse>(threadViewPath(threadId))?.thread ?? null);
+  const [loading, setLoading] = useState(() => thread === null);
   const [error, setError] = useState<string | null>(null);
   const [showReplyComposer, setShowReplyComposer] = useState(false);
-  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => new Set());
+  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread));
   const [rawMessageOverrides, setRawMessageOverrides] = useState<Record<string, boolean>>({});
   const [assetResolutions, setAssetResolutions] = useState<Record<string, AssetResolution>>({});
   const [assetBusy, setAssetBusy] = useState<string | null>(null);
@@ -170,47 +176,51 @@ export function ThreadView({ threadId }: { threadId: string }) {
   }, [threadId]);
 
   const loadThread = useCallback(async function loadThread(options: { quiet?: boolean; signal?: AbortSignal } = {}) {
-    if (!options.quiet) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      if (!options.quiet) {
-        const session = await fetchSession(options.signal);
-        if (!session) {
-          router.replace(`/login?next=/threads/${encodeURIComponent(threadId)}`);
-          return;
-        }
-      }
-      const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/view`, { cache: "no-store", signal: options.signal });
-      if (response.status === 401) {
-        router.replace(`/login?next=/threads/${encodeURIComponent(threadId)}`);
-        return;
-      }
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
-      const nextThread = data.thread as Thread;
-      if (options.signal?.aborted) return;
+    const url = threadViewPath(threadId);
+    const loginPath = `/login?next=/threads/${encodeURIComponent(threadId)}`;
+
+    function apply(nextThread: Thread, quiet: boolean) {
       const previousIDs = new Set(currentThread.current?.messages.map((message) => message.id) ?? []);
+      const known = currentThread.current !== null;
       currentThread.current = nextThread;
       setThread(nextThread);
       setExpandedMessages((current) => {
         const next = new Set<string>();
         for (const message of nextThread.messages) {
           if (current.has(message.id)) next.add(message.id);
-          else if (options.quiet && !previousIDs.has(message.id)) next.add(message.id);
+          else if (known && quiet && !previousIDs.has(message.id)) next.add(message.id);
         }
-        if (!options.quiet && nextThread.messages.length === 1) next.add(nextThread.messages[0].id);
+        if (!known && nextThread.messages.length === 1) next.add(nextThread.messages[0].id);
         return next;
       });
-      if (!options.quiet) {
-        setAssetResolutions({});
-        setMarkdownPreviewBodies({});
-        setMarkdownPreviewErrors({});
-        setExpandedMarkdownPreviews(new Set());
+    }
+
+    // A cached copy (from an earlier visit or a hover prefetch) renders at once;
+    // the request below then refreshes it in place.
+    const cached = options.quiet ? undefined : readCache<ThreadViewResponse>(url)?.thread;
+    if (!options.quiet) {
+      setError(null);
+      setAssetResolutions({});
+      setMarkdownPreviewBodies({});
+      setMarkdownPreviewErrors({});
+      setExpandedMarkdownPreviews(new Set());
+      if (cached) {
+        apply(cached, false);
+        setLoading(false);
+      } else {
+        setLoading(true);
       }
+    }
+    try {
+      const data = await fetchCached<ThreadViewResponse>(url, options.signal);
+      if (options.signal?.aborted) return;
+      apply(data.thread, options.quiet || Boolean(cached));
     } catch (err) {
-      if (!options.signal?.aborted && !options.quiet) {
+      if (err instanceof UnauthorizedError) {
+        router.replace(loginPath);
+        return;
+      }
+      if (!options.signal?.aborted && !options.quiet && !cached) {
         setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
@@ -405,7 +415,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
       return;
     }
 
-    if (markdownPreviewBodies[asset.id] !== undefined) {
+    const cachedBody = markdownPreviewBodies[asset.id] ?? markdownPreviewCache.get(asset.id);
+    if (cachedBody !== undefined) {
+      setMarkdownPreviewBodies((current) => current[asset.id] === cachedBody ? current : { ...current, [asset.id]: cachedBody });
       setExpandedMarkdownPreviews((current) => new Set(current).add(asset.id));
       return;
     }
@@ -418,10 +430,21 @@ export function ThreadView({ threadId }: { threadId: string }) {
       return next;
     });
     try {
-      const signedURL = await getSignedAssetURL(asset, "preview");
-      const response = await fetch(signedURL, { cache: "no-store" });
-      if (!response.ok) throw new Error(`Preview download failed with HTTP ${response.status}`);
+      // Read through the dashboard's origin: signed storage URLs are not
+      // readable cross-origin from every dashboard domain.
+      const response = await fetch(`/assets/${encodeURIComponent(asset.id)}/preview-text`, { cache: "no-store" });
+      if (response.status === 410) {
+        const data = await response.json().catch(() => ({}));
+        const unavailableReason = data.error || "Attachment unavailable";
+        setAssetResolutions((current) => ({ ...current, [asset.id]: { available: false, unavailable_reason: unavailableReason } }));
+        throw new Error(unavailableReason);
+      }
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error ?? `Preview failed with HTTP ${response.status}`);
+      }
       const body = await response.text();
+      markdownPreviewCache.set(asset.id, body);
       setMarkdownPreviewBodies((current) => ({ ...current, [asset.id]: body }));
       setExpandedMarkdownPreviews((current) => new Set(current).add(asset.id));
     } catch (err) {
@@ -433,6 +456,21 @@ export function ThreadView({ threadId }: { threadId: string }) {
       setAssetBusy((current) => current === busyKey ? null : current);
     }
   }
+
+  // A thread with a single message is read, not scanned: open its Markdown
+  // attachment right away (once per thread, so closing it sticks).
+  const autoOpenedThread = useRef<string | null>(null);
+  const openSingleMessagePreview = useEffectEvent((current: Thread) => {
+    if (current.messages.length !== 1 || autoOpenedThread.current === current.id) return;
+    autoOpenedThread.current = current.id;
+    const asset = current.messages[0].assets.find((candidate) => (
+      candidate.preview_path && !candidate.purged_at && !candidate.unavailable && isMarkdownAsset(candidate)
+    ));
+    if (asset && !expandedMarkdownPreviews.has(asset.id)) void toggleMarkdownPreview(asset);
+  });
+  useEffect(() => {
+    if (thread) openSingleMessagePreview(thread);
+  }, [thread]);
 
   async function downloadAllAttachments(message: Message) {
     const assets = message.assets.filter((asset) => asset.download_path && !asset.purged_at && assetResolutions[asset.id]?.available !== false);
@@ -461,55 +499,56 @@ export function ThreadView({ threadId }: { threadId: string }) {
     }
   }
 
+  const messageCount = thread?.messages.length ?? 0;
+
   return (
-      <PanelMain className="gap-4 py-4 sm:gap-5 sm:py-6 lg:gap-6 lg:py-7">
-        <PanelHeader
-          title={thread?.title ?? "Thread"}
-          className="gap-3 pb-4 sm:pb-5 lg:pb-5 [&_h1]:text-2xl sm:[&_h1]:text-3xl lg:[&_h1]:text-4xl"
-          description={
-            <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm">
-              <span className="flex min-w-0 items-center gap-1">
-                <MonoValue>{thread?.id ?? threadId}</MonoValue>
+      <PanelMain className="gap-6 sm:gap-8">
+        <header className="panel-enter flex min-w-0 flex-col gap-4 border-b pb-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
+          <div className="flex min-w-0 flex-col gap-2.5">
+            <PanelEyebrow>
+              {thread
+                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}`
+                : "Thread"}
+            </PanelEyebrow>
+            <h1 className="max-w-5xl font-heading text-[1.75rem] leading-[1.1] font-normal tracking-[-0.03em] text-balance break-words sm:text-[2.1rem]">
+              {thread?.title ?? (loading ? "\u00a0" : "Thread")}
+            </h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+              {thread ? (
+                <span>{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+              ) : null}
+              <span className="flex min-w-0 items-center gap-0.5">
+                <MonoValue className="text-[11px] text-faint">{thread?.id ?? threadId}</MonoValue>
                 <CopyButton value={thread?.id ?? threadId} label="Copy thread ID" size="icon-xs" />
               </span>
-              {thread ? (
-                <>
-                  <span>{thread.messages.length} messages · {assetCount} attachments</span>
-                  <span>Updated {formatDate(thread.updated_at)}</span>
-                </>
-              ) : null}
-            </span>
-          }
-          actions={
-            <>
-              {thread ? <ThreadLinkMenu threadId={thread.id} /> : null}
-              <Button type="button" onClick={() => setShowReplyComposer((value) => !value)}>
-                <PlusIcon data-icon="inline-start" />
-                {showReplyComposer ? "Close reply" : "Reply"}
+            </div>
+          </div>
+          <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5">
+            {thread?.messages.length ? (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                onClick={toggleAllMessages}
+                aria-label={allExpanded ? "Collapse all messages" : "Expand all messages"}
+                title={allExpanded ? "Collapse all messages" : "Expand all messages"}
+              >
+                {allExpanded ? <ChevronsDownUpIcon aria-hidden="true" /> : <ChevronsUpDownIcon aria-hidden="true" />}
               </Button>
-              <ThreadMarkdownPreviewButton
-                active={markdownPreview.allPlainAsMarkdown}
-                count={plainTextCount}
-                onToggle={markdownPreview.toggleAll}
-              />
-              {thread?.messages.length ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={toggleAllMessages}
-                  aria-label={allExpanded ? "Collapse all messages" : "Expand all messages"}
-                  title={allExpanded ? "Collapse all messages" : "Expand all messages"}
-                  className="h-9 min-w-9 gap-2 px-2.5 sm:px-3"
-                >
-                  {allExpanded ? <ChevronsDownUpIcon aria-hidden="true" /> : <ChevronsUpDownIcon aria-hidden="true" />}
-                  <span className="hidden sm:inline">{allExpanded ? "Collapse all" : "Expand all"}</span>
-                </Button>
-              ) : null}
-              {thread ? <ThreadVisibilityControl threadId={thread.id} /> : null}
-            </>
-          }
-        />
+            ) : null}
+            <ThreadMarkdownPreviewButton
+              active={markdownPreview.allPlainAsMarkdown}
+              count={plainTextCount}
+              onToggle={markdownPreview.toggleAll}
+            />
+            {thread ? <ThreadVisibilityControl threadId={thread.id} /> : null}
+            {thread ? <ThreadLinkMenu threadId={thread.id} /> : null}
+            <Button type="button" onClick={() => setShowReplyComposer((value) => !value)} aria-expanded={showReplyComposer}>
+              {showReplyComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
+              {showReplyComposer ? "Close" : "Reply"}
+            </Button>
+          </div>
+        </header>
 
         {showReplyComposer ? (
           <MessageComposer
@@ -535,7 +574,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           </Alert>
         ) : null}
 
-        <section className="flex min-w-0 flex-col gap-3 sm:gap-5" aria-label="Thread messages">
+        <section className="flex min-w-0 flex-col" aria-label="Thread messages">
           {loading || !markdownPreview.ready ? <MessageSkeleton /> : null}
           {!loading && markdownPreview.ready && !error && thread?.messages.length === 0 ? (
             <Empty className="border py-16">
@@ -552,157 +591,123 @@ export function ThreadView({ threadId }: { threadId: string }) {
             const forceMarkdown = isPlain && markdownPreview.isMessageMarkdown(message.id);
             const canRenderMarkdown = !isPlain || forceMarkdown;
             const showRaw = rawMessageOverrides[message.id] ?? (!canRenderMarkdown || message.body.length > LARGE_MARKDOWN_THRESHOLD);
+            const isLatest = index === thread.messages.length - 1;
+            const hasBody = message.body.trim() !== "";
+            const single = thread.messages.length === 1;
             return (
-              <Collapsible open={isExpanded} onOpenChange={() => toggleMessage(message.id)} key={message.id}>
-                <Card className="min-w-0 gap-0 py-0">
-                  <div className="flex min-w-0 flex-col gap-1 border-b border-border/70 p-2 md:flex-row md:items-center md:gap-2 sm:px-3">
+              <Collapsible
+                open={isExpanded}
+                onOpenChange={() => toggleMessage(message.id)}
+                key={message.id}
+                render={<article />}
+                className={cn(
+                  "relative min-w-0",
+                  !single && [
+                    "pb-8 pl-6 sm:pb-12 sm:pl-8",
+                    "before:absolute before:top-[18px] before:-bottom-[14px] before:left-[3px] before:w-px before:bg-line-strong last:pb-0 last:before:hidden",
+                    "after:absolute after:top-[15px] after:left-0 after:size-[7px] after:rounded-full after:shadow-[0_0_0_5px_var(--background)]",
+                    isLatest ? "after:bg-signal" : "after:bg-foreground"
+                  ]
+                )}
+              >
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <CollapsibleTrigger
-                      render={<Button type="button" variant="ghost" className="panel-message-trigger h-auto min-w-0 flex-1 justify-start gap-1.5 rounded-sm px-1 py-1.5 text-left whitespace-normal sm:gap-2" />}
+                      render={<button type="button" className="group/trigger -ml-2 flex min-w-0 basis-full items-center gap-2.5 rounded-full py-1.5 pr-2 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:basis-auto" />}
                     >
-                      <Badge variant="secondary" className="shrink-0">#{index + 1}</Badge>
-                      <strong className="min-w-0 break-words font-heading text-sm font-semibold">
+                      <strong className="min-w-0 truncate text-[14.5px] font-[560]">
                         {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
                       </strong>
-                      <Badge variant="outline" className="shrink-0 text-[0.66rem]">
-                        {forceMarkdown ? "Markdown · preview" : getMessageKind(message.body_content_type)}
-                      </Badge>
-                      {message.assets.length ? <span className="text-[0.7rem] text-muted-foreground">· {message.assets.length} files</span> : null}
-                      <ChevronDownIcon className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", isExpanded && "rotate-180")} />
+                      {!single ? <span className="font-mono text-[11px] tracking-[0.02em] text-faint">{String(index + 1).padStart(2, "0")}</span> : null}
+                      {hasBody ? (
+                        <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
+                          {forceMarkdown ? "Markdown · preview" : getMessageKind(message.body_content_type)}
+                        </Badge>
+                      ) : null}
+                      <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint transition-transform group-hover/trigger:text-foreground", isExpanded && "rotate-180")} />
                     </CollapsibleTrigger>
-                    <div className="flex min-w-0 flex-wrap items-center gap-1 md:shrink-0" role="group" aria-label={`Message ${index + 1} actions`}>
-                      <span className="flex min-w-0 items-center gap-0.5">
-                        <span className="min-w-0 max-w-20 truncate font-mono text-[0.65rem] text-muted-foreground sm:max-w-28" title={message.id}>{message.id}</span>
-                        <CopyButton value={message.id} label="Copy message ID" size="icon-xs" />
-                        <time className="shrink-0 text-[0.7rem] text-muted-foreground" dateTime={message.created_at} title={formatDate(message.created_at)}>{formatCompactDate(message.created_at)}</time>
-                      </span>
-                      <span className="ml-auto flex shrink-0 items-center gap-0.5">
-                        <CopyButton value={message.body} label="Copy message" size="icon-xs" />
-                        {isPlain ? (
-                          <Button
-                            size="icon-xs"
-                            variant={forceMarkdown ? "secondary" : "ghost"}
-                            type="button"
-                            aria-label={forceMarkdown ? "Show original plain text" : "Attempt Markdown rendering"}
-                            title={forceMarkdown ? "Show original plain text" : "Attempt Markdown rendering"}
-                            aria-pressed={forceMarkdown}
-                            onClick={() => toggleMarkdownForMessage(message.id, !forceMarkdown)}
-                          >
-                            {forceMarkdown ? <AlignLeftIcon aria-hidden="true" /> : <WandSparklesIcon aria-hidden="true" />}
-                          </Button>
-                        ) : null}
-                        {canRenderMarkdown ? (
-                          <Button
-                            size="icon-xs"
-                            variant={showRaw ? "secondary" : "ghost"}
-                            type="button"
-                            aria-label={showRaw ? "Show rendered Markdown" : "Show raw Markdown"}
-                            title={showRaw ? "Show rendered Markdown" : "Show raw Markdown"}
-                            aria-pressed={showRaw}
-                            onClick={() => setRawMessageOverrides((current) => ({ ...current, [message.id]: !showRaw }))}
-                          >
-                            {showRaw ? <EyeIcon aria-hidden="true" /> : <Code2Icon aria-hidden="true" />}
-                          </Button>
-                        ) : null}
-                      </span>
+                    <div className="-ml-1.5 flex min-w-0 items-center gap-0.5 sm:ml-auto" role="group" aria-label={`Message ${index + 1} actions`}>
+                      <time className="mr-1.5 shrink-0 font-mono text-[11px] tracking-[0.02em] text-muted-foreground" dateTime={message.created_at} title={formatDate(message.created_at)}>
+                        {formatCompactDate(message.created_at)}
+                      </time>
+                      <CopyButton value={message.id} label="Copy message ID" size="icon-xs" icon={<HashIcon />} />
+                      {hasBody ? <CopyButton value={message.body} label="Copy message" size="icon-xs" /> : null}
+                      {hasBody && isPlain ? (
+                        <Button
+                          size="icon-xs"
+                          variant={forceMarkdown ? "secondary" : "ghost"}
+                          type="button"
+                          aria-label={forceMarkdown ? "Show original plain text" : "Attempt Markdown rendering"}
+                          title={forceMarkdown ? "Show original plain text" : "Attempt Markdown rendering"}
+                          aria-pressed={forceMarkdown}
+                          onClick={() => toggleMarkdownForMessage(message.id, !forceMarkdown)}
+                        >
+                          {forceMarkdown ? <AlignLeftIcon aria-hidden="true" /> : <WandSparklesIcon aria-hidden="true" />}
+                        </Button>
+                      ) : null}
+                      {hasBody && canRenderMarkdown ? (
+                        <Button
+                          size="icon-xs"
+                          variant={showRaw ? "secondary" : "ghost"}
+                          type="button"
+                          aria-label={showRaw ? "Show rendered Markdown" : "Show raw Markdown"}
+                          title={showRaw ? "Show rendered Markdown" : "Show raw Markdown"}
+                          aria-pressed={showRaw}
+                          onClick={() => setRawMessageOverrides((current) => ({ ...current, [message.id]: !showRaw }))}
+                        >
+                          {showRaw ? <EyeIcon aria-hidden="true" /> : <Code2Icon aria-hidden="true" />}
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                   {!isExpanded ? (
-                    <CollapsibleTrigger render={<Button type="button" variant="ghost" className="panel-message-trigger h-auto w-full justify-start rounded-none px-3 py-2 text-left text-sm whitespace-normal" />}>
-                      <span className="panel-message-preview line-clamp-2 min-w-0 break-words">{getMessagePreview(message.body)}</span>
+                    <CollapsibleTrigger render={<button type="button" className="mt-0.5 block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" />}>
+                      <span className="line-clamp-2 min-w-0 text-[14.5px]/relaxed break-words text-muted-foreground transition-colors hover:text-foreground">
+                        {hasBody ? getMessagePreview(message.body) : message.assets.map((asset) => asset.file_name).join(", ")}
+                      </span>
                     </CollapsibleTrigger>
                   ) : null}
                   <CollapsibleContent>
-                    <CardContent className="flex min-w-0 flex-col gap-4 px-3 py-3 sm:px-4 sm:py-4">
-                      <MessageContent
-                        body={message.body}
-                        contentType={message.body_content_type}
-                        forceMarkdown={forceMarkdown}
-                        sourceMode={showRaw}
-                        hideToolbar
-                      />
+                    <div className="flex min-w-0 flex-col gap-5 pt-2">
+                      {hasBody ? (
+                        <MessageContent
+                          body={message.body}
+                          contentType={message.body_content_type}
+                          forceMarkdown={forceMarkdown}
+                          sourceMode={showRaw}
+                          hideToolbar
+                        />
+                      ) : null}
                       {message.assets.length > 0 ? (
-                        <section className="flex flex-col gap-4" aria-label="Attachments">
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <span className="font-mono text-xs tracking-[0.1em] text-muted-foreground uppercase">Attachments</span>
-                            {message.assets.length > 1 && message.assets.some((asset) => asset.download_path && !asset.purged_at) ? (
-                              <Button variant="outline" size="sm" disabled={downloadAllBusy === message.id} onClick={() => void downloadAllAttachments(message)}>
-                                {downloadAllBusy === message.id ? <Spinner data-icon="inline-start" /> : <DownloadIcon data-icon="inline-start" />}
-                                Download all attachments
+                        <section className="flex min-w-0 flex-col gap-2" aria-label="Attachments">
+                          {message.assets.length > 1 && message.assets.some((asset) => asset.download_path && !asset.purged_at) ? (
+                            <div className="flex justify-end">
+                              <Button variant="ghost" size="xs" disabled={downloadAllBusy === message.id} onClick={() => void downloadAllAttachments(message)}>
+                                <BusyLabel busy={downloadAllBusy === message.id}>
+                                  <DownloadIcon data-icon="inline-start" />
+                                  Download all
+                                </BusyLabel>
                               </Button>
-                            ) : null}
-                          </div>
-                          <div className="grid gap-4">
-                            {message.assets.map((asset) => {
-                              const resolution = assetResolutions[asset.id];
-                              const unavailable = asset.unavailable || resolution?.available === false;
-                              const unavailableReason = resolution?.unavailable_reason || asset.unavailable_reason || "Attachment unavailable";
-                              const previewBusy = assetBusy === `preview:${asset.id}`;
-                              const downloadBusy = assetBusy === `download:${asset.id}`;
-                              const markdownPreviewOpen = expandedMarkdownPreviews.has(asset.id);
-                              const markdownPreviewBody = markdownPreviewBodies[asset.id];
-                              const markdownPreviewError = markdownPreviewErrors[asset.id];
-                              return (
-                                <Card size="sm" key={asset.id}>
-                                  {!asset.purged_at && !unavailable && isPreviewableImage(asset) && resolution?.preview_url ? (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img className="max-h-[32rem] w-full border-b bg-muted object-contain" src={resolution.preview_url} alt={asset.file_name} loading="lazy" />
-                                  ) : null}
-                                  {isPreviewableImage(asset) && !resolution?.preview_url && !resolution?.preview_failed && !unavailable ? (
-                                    <Skeleton className="h-64 w-full rounded-none border-b" />
-                                  ) : null}
-                                  <CardHeader>
-                                    <div className="flex min-w-0 items-start gap-4">
-                                      <span className="flex size-10 shrink-0 items-center justify-center border bg-muted"><FileTextIcon /></span>
-                                      <div className="flex min-w-0 flex-col gap-2">
-                                        <CardTitle className="break-words">{asset.file_name}</CardTitle>
-                                        <CardDescription>{asset.mime_type ?? "Unknown type"} · {formatBytes(asset.size_bytes)}</CardDescription>
-                                      </div>
-                                    </div>
-                                  </CardHeader>
-                                  <CardContent className="flex flex-col gap-4">
-                                    {markdownPreviewOpen && markdownPreviewBody !== undefined ? (
-                                      <div className="border-t pt-4">
-                                        <MessageContent body={markdownPreviewBody} contentType="text/markdown" />
-                                      </div>
-                                    ) : null}
-                                    {markdownPreviewError ? (
-                                      <Alert variant="destructive"><AlertTitle>Could not preview Markdown attachment</AlertTitle><AlertDescription>{markdownPreviewError}</AlertDescription></Alert>
-                                    ) : null}
-                                    {asset.purged_at ? (
-                                      <Alert variant="destructive"><AlertTitle>Attachment deleted by deployment owner</AlertTitle></Alert>
-                                    ) : unavailable ? (
-                                      <Alert variant="destructive"><AlertTitle>Attachment unavailable</AlertTitle><AlertDescription>{unavailableReason}</AlertDescription></Alert>
-                                    ) : (
-                                      <div className="flex flex-wrap gap-2 sm:gap-3">
-                                        {asset.preview_path && isMarkdownAsset(asset) ? (
-                                          <Button className="w-full sm:w-auto" variant="outline" disabled={previewBusy} onClick={() => void toggleMarkdownPreview(asset)}>
-                                            {previewBusy ? <Spinner data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
-                                            {markdownPreviewOpen ? "Hide preview" : markdownPreviewError ? "Retry preview" : "Preview Markdown"}
-                                          </Button>
-                                        ) : asset.preview_path && !resolution?.preview_url && (!isPreviewableImage(asset) || resolution?.preview_failed) ? (
-                                          <Button className="w-full sm:w-auto" variant="outline" disabled={previewBusy} onClick={() => void resolveAsset(asset, "preview")}>
-                                            {previewBusy ? <Spinner data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
-                                            {resolution?.preview_failed ? "Retry preview" : "Preview"}
-                                          </Button>
-                                        ) : null}
-                                        {asset.download_path ? (
-                                          <Button className="w-full sm:w-auto" variant="outline" disabled={downloadBusy} onClick={() => void resolveAsset(asset, "download")}>
-                                            {downloadBusy ? <Spinner data-icon="inline-start" /> : <DownloadIcon data-icon="inline-start" />}
-                                            Download attachment
-                                          </Button>
-                                        ) : null}
-                                      </div>
-                                    )}
-                                  </CardContent>
-                                </Card>
-                              );
-                            })}
-                          </div>
+                            </div>
+                          ) : null}
+                          {message.assets.map((asset) => (
+                            <AttachmentItem
+                              key={asset.id}
+                              asset={asset}
+                              resolution={assetResolutions[asset.id]}
+                              previewBusy={assetBusy === `preview:${asset.id}`}
+                              downloadBusy={assetBusy === `download:${asset.id}`}
+                              markdownOpen={expandedMarkdownPreviews.has(asset.id)}
+                              markdownBody={markdownPreviewBodies[asset.id]}
+                              markdownError={markdownPreviewErrors[asset.id]}
+                              onToggleMarkdown={() => void toggleMarkdownPreview(asset)}
+                              onPreview={() => void resolveAsset(asset, "preview")}
+                              onDownload={() => void resolveAsset(asset, "download")}
+                            />
+                          ))}
                         </section>
                       ) : null}
-                    </CardContent>
+                    </div>
                   </CollapsibleContent>
-                </Card>
               </Collapsible>
             );
           }) : null}
@@ -711,23 +716,105 @@ export function ThreadView({ threadId }: { threadId: string }) {
   );
 }
 
+/**
+ * One attachment: a slim file row with its actions, and below it, full width,
+ * an image or an opened Markdown preview.
+ */
+function AttachmentItem({
+  asset,
+  resolution,
+  previewBusy,
+  downloadBusy,
+  markdownOpen,
+  markdownBody,
+  markdownError,
+  onToggleMarkdown,
+  onPreview,
+  onDownload
+}: {
+  asset: Asset;
+  resolution?: AssetResolution;
+  previewBusy: boolean;
+  downloadBusy: boolean;
+  markdownOpen: boolean;
+  markdownBody?: string;
+  markdownError?: string;
+  onToggleMarkdown: () => void;
+  onPreview: () => void;
+  onDownload: () => void;
+}) {
+  const unavailable = Boolean(asset.unavailable || resolution?.available === false);
+  const unavailableReason = resolution?.unavailable_reason || asset.unavailable_reason || "Attachment unavailable";
+  const image = isPreviewableImage(asset);
+  const markdown = Boolean(asset.preview_path && isMarkdownAsset(asset));
+  const showMarkdown = markdownOpen && markdownBody !== undefined;
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {!asset.purged_at && !unavailable && image && resolution?.preview_url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="max-h-[40rem] w-full rounded-[14px] border bg-secondary object-contain" src={resolution.preview_url} alt={asset.file_name} loading="lazy" />
+      ) : null}
+      {image && !resolution?.preview_url && !resolution?.preview_failed && !unavailable && !asset.purged_at ? (
+        <Skeleton className="h-64 w-full rounded-[14px]" />
+      ) : null}
+      <div className={cn("flex min-w-0 items-center gap-3 rounded-xl border bg-card py-2 pr-2 pl-2.5", (asset.purged_at || unavailable) && "opacity-70")}>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-secondary text-foreground"><FileTextIcon className="size-4" /></span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[13.5px] font-medium" title={asset.file_name}>{asset.file_name}</span>
+          <span className="truncate font-mono text-[10.5px] tracking-[0.02em] text-muted-foreground">
+            {asset.purged_at ? "Deleted by deployment owner" : unavailable ? unavailableReason : `${asset.mime_type ?? "Unknown type"} · ${formatBytes(asset.size_bytes)}`}
+          </span>
+        </div>
+        {!asset.purged_at && !unavailable ? (
+          <div className="flex shrink-0 items-center gap-0.5">
+            {markdown ? (
+              <Button size="sm" variant={markdownOpen ? "secondary" : "ghost"} disabled={previewBusy} onClick={onToggleMarkdown} aria-pressed={markdownOpen}>
+                <BusyLabel busy={previewBusy}>
+                  <EyeIcon data-icon="inline-start" />
+                  <span className="hidden sm:inline">{markdownOpen ? "Hide" : markdownError ? "Retry" : "Preview"}</span>
+                </BusyLabel>
+              </Button>
+            ) : asset.preview_path && !resolution?.preview_url && (!image || resolution?.preview_failed) ? (
+              <Button size="sm" variant="ghost" disabled={previewBusy} onClick={onPreview}>
+                <BusyLabel busy={previewBusy}>
+                  <EyeIcon data-icon="inline-start" />
+                  <span className="hidden sm:inline">{resolution?.preview_failed ? "Retry" : "Preview"}</span>
+                </BusyLabel>
+              </Button>
+            ) : null}
+            {asset.download_path ? (
+              <Button size="icon-sm" variant="ghost" disabled={downloadBusy} onClick={onDownload} aria-label={`Download ${asset.file_name}`} title="Download">
+                {downloadBusy ? <Spinner /> : <DownloadIcon />}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {markdownError ? (
+        <Alert variant="destructive"><AlertTitle>Could not preview this attachment</AlertTitle><AlertDescription>{markdownError}</AlertDescription></Alert>
+      ) : null}
+      {showMarkdown ? (
+        <div className="min-w-0 pt-2">
+          <MessageContent body={markdownBody} contentType="text/markdown" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function MessageSkeleton() {
   return (
-    <div className="flex flex-col gap-5" aria-label="Loading thread" aria-busy="true">
+    <div className="flex flex-col gap-12" aria-label="Loading thread" aria-busy="true">
       {Array.from({ length: 3 }).map((_, index) => (
-        <Card key={index}>
-          <CardContent className="flex items-start justify-between gap-6">
-            <div className="flex flex-1 items-start gap-4">
-              <Skeleton className="h-5 w-8" />
-              <div className="flex flex-1 flex-col gap-3">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-3 w-full" />
-                <Skeleton className="h-3 w-2/3" />
-              </div>
-            </div>
-            <Skeleton className="h-4 w-28" />
-          </CardContent>
-        </Card>
+        <div className="flex flex-col gap-3 pl-7 sm:pl-9" key={index}>
+          <div className="flex items-center justify-between gap-6">
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-3 w-2/3" />
+        </div>
       ))}
     </div>
   );

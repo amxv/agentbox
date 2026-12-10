@@ -3,7 +3,6 @@
 import { LaptopIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useEffect, useSyncExternalStore } from "react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "agentbox_theme";
 const THEME_CHANGE_EVENT = "agentbox-theme-change";
@@ -28,24 +27,13 @@ function prefersDark(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
-/**
- * Writes both theme systems: `data-theme` for the legacy stylesheet and the
- * `dark` class for Tailwind/shadcn. Keep this in sync with the pre-paint
- * inline script in `app/layout.tsx`.
- */
 function resolveTheme(mode: ThemeMode): ResolvedTheme {
   return mode === "system" ? (prefersDark() ? "dark" : "light") : mode;
 }
 
+/** Tailwind's `dark` variant and the shared tokens key off this class. Keep in sync with the pre-paint script in `app/layout.tsx`. */
 function applyTheme(mode: ThemeMode, resolved = resolveTheme(mode)): ResolvedTheme {
-  const root = document.documentElement;
-  root.dataset.themePreference = mode;
-  if (mode === "system") {
-    root.removeAttribute("data-theme");
-  } else {
-    root.dataset.theme = mode;
-  }
-  root.classList.toggle("dark", resolved === "dark");
+  document.documentElement.classList.toggle("dark", resolved === "dark");
   return resolved;
 }
 
@@ -66,6 +54,9 @@ function subscribeSystemTheme(onStoreChange: () => void) {
   media.addEventListener("change", onStoreChange);
   return () => media.removeEventListener("change", onStoreChange);
 }
+
+/** A quiet control: no frame, the active mode is simply inked in. */
+const itemClass = "size-[30px] min-w-[30px] p-0 text-faint hover:text-foreground [&_svg:not([class*='size-'])]:size-3.5";
 
 export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
   const mode = useSyncExternalStore<ThemeMode>(
@@ -98,46 +89,41 @@ export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
 
   return (
     <ToggleGroup
-      className={cn("app-theme-switcher", compact && "app-theme-switcher--compact")}
-      data-resolved-theme={resolvedTheme}
+      className="gap-0.5"
       aria-label="Color theme"
       value={[mode]}
-      variant="outline"
       size="sm"
-      spacing={0}
+      spacing={0.5}
       onValueChange={(value) => {
         const nextMode = value[0];
         if (isThemeMode(nextMode)) selectMode(nextMode);
       }}
     >
       <ToggleGroupItem
-        className="app-theme-switcher__item"
-        data-active={mode === "system" ? "true" : undefined}
+        className={itemClass}
         value="system"
         aria-label="Use system theme"
         title="System theme"
       >
-        <LaptopIcon data-icon="inline-start" />
+        <LaptopIcon />
         {!compact ? <span className="sr-only">System</span> : null}
       </ToggleGroupItem>
       <ToggleGroupItem
-        className="app-theme-switcher__item"
-        data-active={mode === "light" ? "true" : undefined}
+        className={itemClass}
         value="light"
         aria-label="Use light theme"
         title="Light theme"
       >
-        <SunIcon data-icon="inline-start" />
+        <SunIcon />
         {!compact ? <span className="sr-only">Light</span> : null}
       </ToggleGroupItem>
       <ToggleGroupItem
-        className="app-theme-switcher__item"
-        data-active={mode === "dark" ? "true" : undefined}
+        className={itemClass}
         value="dark"
         aria-label="Use dark theme"
         title="Dark theme"
       >
-        <MoonIcon data-icon="inline-start" />
+        <MoonIcon />
         {!compact ? <span className="sr-only">Dark</span> : null}
       </ToggleGroupItem>
     </ToggleGroup>

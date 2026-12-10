@@ -1,13 +1,12 @@
 "use client";
 
-import { ArrowUpRightIcon, InboxIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { InboxIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -20,10 +19,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MessageComposer } from "../components/message-composer";
-import { fetchSession } from "../components/session";
+import { fetchCached, prefetchCached, readCache, UnauthorizedError } from "../components/api-cache";
+import { threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
 import { createDashboardThread, postDashboardMessage } from "../components/agentbox-write";
 import { attributionLabel } from "../components/attribution";
-import { MonoValue, PanelMain, SectionIntro } from "../components/panel-shell";
+import { cn } from "@/lib/utils";
+import { BusyLabel } from "../components/busy-label";
+import { MonoValue, PanelEyebrow, PanelMain } from "../components/panel-shell";
 
 type Thread = {
   id: string;
@@ -75,6 +77,20 @@ function threadQuery(filter: InboxFilter, searchQuery: string, cursor?: string, 
   return query;
 }
 
+type ThreadListResponse = { threads?: Thread[]; page?: ThreadPageInfo };
+type TeamsResponse = { teams?: Team[] };
+const TEAMS_PATH = "/api/me/teams";
+
+function threadsPath(filter: InboxFilter, searchQuery: string) {
+  return `/api/threads?${threadQuery(filter, searchQuery).toString()}`;
+}
+
+/** Warms the thread a pointer or keyboard focus is heading to, so opening it shows content at once. */
+function prefetchThread(threadId: string) {
+  prefetchCached(threadViewPath(threadId));
+  prefetchCached(threadDisplayPreferencePath(threadId));
+}
+
 function appendUniqueThreads(current: Thread[], incoming: Thread[]) {
   const seen = new Set(current.map((thread) => thread.id));
   return [...current, ...incoming.filter((thread) => !seen.has(thread.id))];
@@ -101,16 +117,16 @@ function formatDate(value: string) {
 
 export function InboxView() {
   const router = useRouter();
-  const [threads, setThreads] = useState<Thread[]>([]);
-  const [threadPage, setThreadPage] = useState<ThreadPageInfo>(initialThreadPage);
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [threads, setThreads] = useState<Thread[]>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.threads ?? []);
+  const [threadPage, setThreadPage] = useState<ThreadPageInfo>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.page ?? initialThreadPage);
+  const [teams, setTeams] = useState<Team[]>(() => readCache<TeamsResponse>(TEAMS_PATH)?.teams ?? []);
   const [activeFilter, setActiveFilter] = useState<InboxFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [newThreadTitle, setNewThreadTitle] = useState("");
   const [showCreateComposer, setShowCreateComposer] = useState(false);
   const [creatingEmpty, setCreatingEmpty] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => readCache<ThreadListResponse>(threadsPath("all", "")) === undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -122,28 +138,32 @@ export function InboxView() {
   const lastAutoRefreshAt = useRef(0);
 
   const loadThreads = useCallback(async function loadThreads(signal: AbortSignal, generation: number) {
-    setLoading(true);
+    const url = threadsPath(activeFilter, submittedQuery);
+    // Show the last copy of this exact list at once, then refresh it in place.
+    const cachedThreads = readCache<ThreadListResponse>(url);
+    const cachedTeams = readCache<TeamsResponse>(TEAMS_PATH);
+    if (cachedThreads) {
+      setThreads(cachedThreads.threads ?? []);
+      setThreadPage(cachedThreads.page ?? initialThreadPage);
+      if (cachedTeams) setTeams(cachedTeams.teams ?? []);
+    }
+    setLoading(!cachedThreads);
     setError(null);
     try {
-      const session = await fetchSession(signal);
-      if (!session) {
-        router.replace("/login?next=/threads");
-        return;
-      }
-      const query = threadQuery(activeFilter, submittedQuery);
-      const [response, teamsResponse] = await Promise.all([
-        fetch(`/api/threads?${query.toString()}`, { cache: "no-store", signal }),
-        fetch("/api/me/teams", { cache: "no-store", signal })
+      const [data, teamsData] = await Promise.all([
+        fetchCached<ThreadListResponse>(url, signal),
+        fetchCached<TeamsResponse>(TEAMS_PATH, signal)
       ]);
-      const [data, teamsData] = await Promise.all([response.json(), teamsResponse.json()]);
-      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
-      if (!teamsResponse.ok) throw new Error(teamsData.error ?? `HTTP ${teamsResponse.status}`);
       if (generation !== requestGeneration.current) return;
       setThreads(data.threads ?? []);
       setThreadPage(data.page ?? initialThreadPage);
       setTeams(teamsData.teams ?? []);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
+      if (err instanceof UnauthorizedError) {
+        router.replace("/login?next=/threads");
+        return;
+      }
       if (generation === requestGeneration.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (!signal.aborted && generation === requestGeneration.current) setLoading(false);
@@ -170,20 +190,16 @@ export function InboxView() {
   const refreshThreadsSilently = useCallback(() => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const generation = requestGeneration.current;
-    const query = threadQuery(activeFilter, submittedQuery);
+    const url = threadsPath(activeFilter, submittedQuery);
     const refresh = (async () => {
       try {
-        const response = await fetch(`/api/threads?${query.toString()}`, { cache: "no-store" });
-        if (response.status === 401) {
-          router.replace("/login?next=/threads");
-          return;
-        }
-        const data = await response.json();
-        if (!response.ok || generation !== requestGeneration.current) return;
+        const data = await fetchCached<ThreadListResponse>(url);
+        if (generation !== requestGeneration.current) return;
         setThreads(data.threads ?? []);
         setThreadPage(data.page ?? initialThreadPage);
-      } catch {
-        // Auto-refresh is best-effort. Keep the last good inbox visible on transient failures.
+      } catch (err) {
+        if (err instanceof UnauthorizedError) router.replace("/login?next=/threads");
+        // Other failures are best-effort: keep the last good inbox visible.
       } finally {
         refreshInFlight.current = null;
       }
@@ -365,11 +381,37 @@ export function InboxView() {
     router.push(`/threads/${thread.id}`);
   }
 
+  const visibleCountLabel = `${threads.length}${threadPage.next_cursor ? "+" : ""} ${threads.length === 1 ? "thread" : "threads"}`;
+
   return (
-      <PanelMain className="gap-5 py-5 sm:py-6 lg:gap-6 lg:py-7">
-        <section className="grid gap-2.5" aria-label="Thread controls">
+    <PanelMain className="gap-8 sm:gap-10">
+      <header className="panel-enter flex flex-col gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 flex-col gap-2.5">
+            {loading ? (
+              <Skeleton className="h-3 w-48" />
+            ) : (
+              <PanelEyebrow>
+                {visibleCountLabel}
+                {latestUpdatedAt ? ` · Latest ${formatDate(new Date(latestUpdatedAt).toISOString())}` : ""}
+              </PanelEyebrow>
+            )}
+            <h1 className="font-heading text-[1.85rem] leading-none font-normal tracking-[-0.03em] sm:text-[2.2rem]">Inbox</h1>
+          </div>
+          <Button
+            variant={showCreateComposer ? "outline" : "default"}
+            type="button"
+            aria-expanded={showCreateComposer}
+            onClick={() => setShowCreateComposer((value) => !value)}
+          >
+            {showCreateComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
+            {showCreateComposer ? "Close" : "New thread"}
+          </Button>
+        </div>
+
+        <section className="grid gap-3" aria-label="Thread controls">
           <form onSubmit={submitSearch}>
-            <InputGroup className="h-9 bg-card">
+            <InputGroup className="h-11 rounded-full pr-1.5 pl-1.5">
               <InputGroupAddon>
                 <SearchIcon />
               </InputGroupAddon>
@@ -377,9 +419,10 @@ export function InboxView() {
                 id="thread-search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search threads"
+                placeholder="Search titles and messages"
                 aria-label="Search thread titles and message bodies"
                 type="search"
+                className="text-[15px]"
               />
               {searchQuery || submittedQuery ? (
                 <InputGroupAddon align="inline-end">
@@ -398,15 +441,14 @@ export function InboxView() {
             </InputGroup>
           </form>
 
-          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="min-w-0 w-full flex-1 overflow-x-auto pb-px">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="-mx-1 min-w-0 overflow-x-auto px-1 pb-px">
               <ToggleGroup
                 aria-label="Inbox filters"
                 className="min-w-max"
                 value={[activeFilter]}
-                variant="outline"
                 size="sm"
-                spacing={0}
+                spacing={1}
                 onValueChange={(value) => {
                   const next = value[0] as InboxFilter | undefined;
                   if (next) selectFilter(next);
@@ -425,163 +467,152 @@ export function InboxView() {
                 ))}
               </ToggleGroup>
             </div>
-            <Button
-              className="w-full shrink-0 sm:w-auto"
-              size="sm"
-              type="button"
-              onClick={() => setShowCreateComposer((value) => !value)}
-            >
-              {showCreateComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
-              {showCreateComposer ? "Close" : "Create thread"}
-            </Button>
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[0.68rem] text-muted-foreground">
-            <span>{loading ? "Loading threads" : `${threads.length} loaded`}</span>
-            <span aria-hidden="true">·</span>
-            <span>{latestUpdatedAt ? `Latest activity ${formatDate(new Date(latestUpdatedAt).toISOString())}` : "No activity loaded"}</span>
             {submittedQuery ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="max-w-full truncate">Search: “{submittedQuery}”</span>
-              </>
+              <span className="max-w-full truncate font-mono text-[11.5px] tracking-[0.02em] text-muted-foreground">
+                Results for “{submittedQuery}”
+              </span>
             ) : null}
           </div>
         </section>
+      </header>
 
-        {showCreateComposer ? (
-          <section className="grid gap-6" aria-label="Create thread">
-            <Card>
-              <CardHeader className="border-b">
-                <SectionIntro
-                  className="border-0 px-0 pb-0"
-                  eyebrow="New private thread"
-                  title="Name the work before the first message."
-                  description="New threads begin private. You can share them with a team or publish a read-only link from the thread later."
+      {showCreateComposer ? (
+        <section className="panel-enter grid gap-4 rounded-[20px] border bg-card p-4 sm:p-6" aria-label="Create thread">
+          <div className="flex flex-col gap-2">
+            <PanelEyebrow>New private thread</PanelEyebrow>
+            <h2 className="font-heading text-[1.4rem] leading-tight font-normal tracking-[-0.025em]">Name the work before the first message.</h2>
+            <p className="max-w-2xl text-sm/relaxed text-muted-foreground">
+              New threads begin private. Share them with a team or publish a read-only link from the thread later.
+            </p>
+          </div>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="new-thread-title" className="sr-only">Thread title</FieldLabel>
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
+                <Input
+                  id="new-thread-title"
+                  value={newThreadTitle}
+                  onChange={(event) => setNewThreadTitle(event.target.value)}
+                  placeholder="A precise title for the handoff"
+                  className="h-11 min-w-0 text-[15px]"
+                  type="text"
                 />
-              </CardHeader>
-              <CardContent>
-                <FieldGroup>
-                  <Field orientation="responsive">
-                    <FieldLabel htmlFor="new-thread-title">Thread title</FieldLabel>
-                    <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:gap-3">
-                      <Input
-                        id="new-thread-title"
-                        value={newThreadTitle}
-                        onChange={(event) => setNewThreadTitle(event.target.value)}
-                        placeholder="A precise title for the handoff"
-                        className="min-w-0"
-                        type="text"
-                      />
-                      <Button
-                        variant="outline"
-                        className="w-full sm:w-auto"
-                        disabled={creatingEmpty || !newThreadTitle.trim()}
-                        type="button"
-                        onClick={() => void createThreadOnly()}
-                      >
-                        {creatingEmpty ? "Creating" : "Create empty"}
-                      </Button>
-                    </div>
-                    <FieldDescription className="sr-only">A title is required before posting the first message.</FieldDescription>
-                  </Field>
-                </FieldGroup>
-              </CardContent>
-            </Card>
-            <MessageComposer
-              canSubmit={Boolean(newThreadTitle.trim())}
-              label="First message"
-              placeholder="Add the context another agent needs. Markdown is detected automatically."
-              submitLabel="Create and post"
-              onSubmit={createThreadWithMessage}
-            />
-            {createError ? (
-              <Alert variant="destructive">
-                <AlertTitle>Could not create thread</AlertTitle>
-                <AlertDescription>{createError}</AlertDescription>
-              </Alert>
-            ) : null}
-          </section>
-        ) : null}
-
-        <section className="grid gap-5" aria-label="Agentbox threads">
-          {loading ? <ThreadListSkeleton /> : null}
-          {error ? (
+                <Button
+                  variant="outline"
+                  className="h-11 w-full sm:w-auto"
+                  disabled={creatingEmpty || !newThreadTitle.trim()}
+                  type="button"
+                  onClick={() => void createThreadOnly()}
+                >
+                  <BusyLabel busy={creatingEmpty}>Create empty</BusyLabel>
+                </Button>
+              </div>
+              <FieldDescription className="sr-only">A title is required before posting the first message.</FieldDescription>
+            </Field>
+          </FieldGroup>
+          <MessageComposer
+            canSubmit={Boolean(newThreadTitle.trim())}
+            label="First message"
+            placeholder="Add the context another agent needs. Markdown is detected automatically."
+            submitLabel="Create and post"
+            onSubmit={createThreadWithMessage}
+          />
+          {createError ? (
             <Alert variant="destructive">
-              <AlertTitle>Could not load inbox</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
+              <AlertTitle>Could not create thread</AlertTitle>
+              <AlertDescription>{createError}</AlertDescription>
             </Alert>
           ) : null}
-          {!loading && !error && threads.length === 0 ? (
-            <Empty className="border py-16">
-              <EmptyHeader>
-                <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
-                <EmptyTitle>{submittedQuery ? "No threads match this search" : "No threads match this filter"}</EmptyTitle>
-                <EmptyDescription>
-                  {submittedQuery ? "Try another search or visibility filter." : "Choose another visibility filter or create a private thread."}
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : null}
-          {!loading && !error ? threads.map((thread) => (
-            <Link className="group block outline-none" key={thread.id} href={`/threads/${thread.id}`}>
-              <Card className="transition-transform group-hover:-translate-y-px group-focus-visible:ring-2 group-focus-visible:ring-ring">
-                <CardHeader className="border-b">
-                  <div className="flex min-w-0 flex-col gap-3">
-                    <div className="flex min-w-0 flex-wrap items-center gap-3">
-                      <MonoValue>{thread.id}</MonoValue>
-                      <span className="text-sm text-muted-foreground">Updated {formatDate(thread.updated_at)}</span>
-                    </div>
-                    <h2 className="break-words font-heading text-xl font-semibold tracking-[-0.03em] text-balance sm:text-2xl">
+        </section>
+      ) : null}
+
+      <section className="grid" aria-label="Agentbox threads">
+        {loading ? <ThreadListSkeleton /> : null}
+        {error ? (
+          <Alert variant="destructive">
+            <AlertTitle>Could not load inbox</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        {!loading && !error && threads.length === 0 ? (
+          <Empty className="border py-16">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
+              <EmptyTitle>{submittedQuery ? "No threads match this search" : "No threads match this filter"}</EmptyTitle>
+              <EmptyDescription>
+                {submittedQuery ? "Try another search or visibility filter." : "Choose another visibility filter or create a private thread."}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : null}
+        {!loading && !error && threads.length > 0 ? (
+          <ol className="border-t">
+            {threads.map((thread) => (
+              <li className="border-b" key={thread.id}>
+                <Link
+                  className="group -mx-3 grid grid-cols-1 items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] rounded-2xl px-3 py-4 outline-none transition-colors duration-150 hover:bg-secondary/60 focus-visible:ring-2 focus-visible:ring-ring sm:py-6"
+                  href={`/threads/${thread.id}`}
+                  onPointerEnter={() => prefetchThread(thread.id)}
+                  onFocus={() => prefetchThread(thread.id)}
+                  onTouchStart={() => prefetchThread(thread.id)}
+                >
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <h2 className="font-heading text-[1.2rem] leading-snug font-normal tracking-[-0.015em] text-balance break-words sm:text-[1.3rem]">
                       {thread.title}
                     </h2>
+                    <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-muted-foreground">
+                      <span>{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+                      <MonoValue className="hidden text-[11px] text-faint sm:inline">{thread.id}</MonoValue>
+                    </p>
                   </div>
-                  <CardAction>
-                    <ArrowUpRightIcon className="text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                  </CardAction>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-sm/relaxed text-muted-foreground">
-                    Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}
-                  </span>
-                  <span className="flex flex-wrap gap-2">
-                    {visibilityLabels(thread).map((label, index) => (
-                      <Badge variant={label === "Public" ? "default" : "outline"} key={`${label}-${index}`}>{label}</Badge>
-                    ))}
-                  </span>
-                </CardContent>
-              </Card>
-            </Link>
-          )) : null}
-          {!loading && !error && threadPage.next_cursor ? (
-            <div className="flex justify-center pt-5">
-              <Button variant="outline" disabled={loadingMore} type="button" onClick={() => void loadMoreThreads()}>
-                {loadingMore ? "Loading" : "Load more threads"}
-              </Button>
-            </div>
-          ) : null}
-        </section>
-      </PanelMain>
+                  <div className="flex flex-row-reverse items-center justify-end gap-3 sm:flex-col sm:items-end sm:gap-2.5 sm:pt-1.5">
+                    <span className="font-mono text-[11.5px] tracking-[0.02em] whitespace-nowrap text-muted-foreground">
+                      {formatDate(thread.updated_at)}
+                    </span>
+                    <span className="flex flex-wrap justify-end gap-1.5">
+                      {visibilityLabels(thread).map((label, index) => (
+                        <Badge
+                          variant="outline"
+                          className={cn(label === "Public" && "border-signal/40 text-signal")}
+                          key={`${label}-${index}`}
+                        >
+                          {label}
+                        </Badge>
+                      ))}
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {!loading && !error && threadPage.next_cursor ? (
+          <div className="flex justify-center pt-8">
+            <Button variant="outline" disabled={loadingMore} type="button" onClick={() => void loadMoreThreads()}>
+              <BusyLabel busy={loadingMore}>Load more threads</BusyLabel>
+            </Button>
+          </div>
+        ) : null}
+      </section>
+    </PanelMain>
   );
 }
 
 function ThreadListSkeleton() {
   return (
-    <div className="grid gap-5" aria-label="Loading threads" aria-busy="true">
-      {Array.from({ length: 4 }).map((_, index) => (
-        <Card key={index}>
-          <CardHeader className="border-b">
-            <div className="flex flex-col gap-3">
-              <Skeleton className="h-3 w-48" />
-              <Skeleton className="h-6 w-3/5" />
-            </div>
-          </CardHeader>
-          <CardContent className="flex justify-between gap-4">
-            <Skeleton className="h-3 w-64" />
-            <Skeleton className="h-5 w-24" />
-          </CardContent>
-        </Card>
+    <ol className="border-t" aria-label="Loading threads" aria-busy="true">
+      {Array.from({ length: 5 }).map((_, index) => (
+        <li className="flex items-start justify-between gap-6 border-b py-6" key={index}>
+          <div className="flex flex-1 flex-col gap-3">
+            <Skeleton className="h-6 w-3/5" />
+            <Skeleton className="h-3 w-56" />
+          </div>
+          <div className="flex flex-col items-end gap-3">
+            <Skeleton className="h-3 w-32" />
+            <Skeleton className="h-5 w-16 rounded-full" />
+          </div>
+        </li>
       ))}
-    </div>
+    </ol>
   );
 }

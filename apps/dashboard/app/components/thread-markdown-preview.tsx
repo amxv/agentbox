@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlignLeftIcon, WandSparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { fetchCached, readCache, writeCache } from "./api-cache";
+import { threadDisplayPreferencePath } from "./api-paths";
 
 type MarkdownPreference = {
   allPlainAsMarkdown: boolean;
@@ -99,20 +101,27 @@ function useLocalThreadMarkdownPreview(threadId: string) {
   return { allPlainAsMarkdown: preferences.allPlainAsMarkdown, toggleAll, setMessageMarkdown, isMessageMarkdown };
 }
 
+type PreferencePayload = { preference?: unknown };
+
+function cachedPreference(threadId: string, enabled: boolean): ServerPreferenceState {
+  const cached = enabled ? readCache<PreferencePayload>(threadDisplayPreferencePath(threadId)) : undefined;
+  return cached
+    ? { key: threadId, preference: parsePreference(JSON.stringify(cached.preference)), ready: true, error: null }
+    : { key: "", preference: EMPTY_PREFERENCE, ready: false, error: null };
+}
+
 function useServerThreadMarkdownPreview(threadId: string, enabled: boolean) {
-  const [state, setState] = useState<ServerPreferenceState>({ key: "", preference: EMPTY_PREFERENCE, ready: false, error: null });
-  const latestRef = useRef({ key: "", preference: EMPTY_PREFERENCE });
+  const [state, setState] = useState<ServerPreferenceState>(() => cachedPreference(threadId, enabled));
+  const latestRef = useRef({ key: state.key, preference: state.preference });
   const writeQueue = useRef<Promise<void>>(Promise.resolve());
-  const url = `/api/threads/${encodeURIComponent(threadId)}/display-preference`;
+  const url = threadDisplayPreferencePath(threadId);
 
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     void (async () => {
       try {
-        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error ?? `HTTP ${response.status}`);
+        const payload = await fetchCached<PreferencePayload>(url, controller.signal);
         if (controller.signal.aborted) return;
         const preference = parsePreference(JSON.stringify(payload.preference));
         latestRef.current = { key: threadId, preference };
@@ -136,6 +145,9 @@ function useServerThreadMarkdownPreview(threadId: string, enabled: boolean) {
     const preference = modify(latestRef.current.preference);
     latestRef.current = { key: threadId, preference };
     setState({ key: threadId, preference, ready: true, error: null });
+    writeCache(url, {
+      preference: { all_plain_as_markdown: preference.allPlainAsMarkdown, message_preferences: preference.messagePreferences }
+    });
 
     // Serialize quick successive clicks so a slower response cannot overwrite
     // a newer choice on the server. Writes only occur after user interaction.

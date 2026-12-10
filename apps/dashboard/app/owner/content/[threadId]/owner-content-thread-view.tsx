@@ -7,13 +7,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
+import { BusyLabel } from "../../../components/busy-label";
 import { attributionLabel } from "../../../components/attribution";
-import { MetricStrip, MonoValue, PanelHeader, PanelMain } from "../../../components/panel-shell";
-import { fetchSession } from "../../../components/session";
+import { MonoValue, PanelHeader, PanelMain } from "../../../components/panel-shell";
 import { MessageContent } from "../../../threads/[threadId]/message-content";
 import { isPlainTextMessage } from "../../../threads/[threadId]/markdown-utils";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../../components/thread-markdown-preview";
@@ -95,11 +94,6 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
     setLoading(true);
     setError(null);
     try {
-      const session = await fetchSession();
-      if (!session?.is_owner || session.subject_type !== "user_session") {
-        router.replace(`/login?next=${encodeURIComponent(`/owner/content/${threadId}`)}`);
-        return;
-      }
       const response = await fetch(`/api/owner/content/threads/${encodeURIComponent(threadId)}`, { cache: "no-store" });
       if (response.status === 401 || response.status === 403) {
         router.replace(`/login?next=${encodeURIComponent(`/owner/content/${threadId}`)}`);
@@ -202,9 +196,9 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
   }
 
   return (
-      <PanelMain>
+      <PanelMain className="gap-6 sm:gap-8">
         <div>
-          <Button className="-ml-2" variant="ghost" size="sm" render={<Link href="/owner/content" />}>
+          <Button className="-ml-3" variant="ghost" size="sm" nativeButton={false} render={<Link href="/owner/content" />}>
             <ArrowLeftIcon data-icon="inline-start" />
             Deployment content
           </Button>
@@ -229,12 +223,14 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
         {thread ? (
           <>
             <PanelHeader
+              eyebrow={`Owner inspection · ${thread.messages.length} ${thread.messages.length === 1 ? "message" : "messages"}`}
               title={thread.title}
               description={
-                <span className="flex flex-col gap-2">
-                  <span>Owned by {thread.owner.display_name}{thread.owner.disabled_at ? " · disabled" : ""} · {thread.owner.email} · Updated {formatDate(thread.updated_at)}</span>
-                  <MonoValue>{thread.id}</MonoValue>
-                  <span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+                <span className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13.5px]">
+                  <span>Owned by {thread.owner.display_name}{thread.owner.disabled_at ? " · disabled" : ""} · {thread.owner.email}</span>
+                  <span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)} · {formatDate(thread.created_at)}</span>
+                  <span>Updated {formatDate(thread.updated_at)}</span>
+                  <MonoValue className="text-[11.5px]">{thread.id}</MonoValue>
                 </span>
               }
               actions={
@@ -246,20 +242,12 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
                   />
                   {thread.visibility_summary.private ? <Badge variant="outline">Private</Badge> : null}
                   {thread.visibility.shared_teams.map((team) => <Badge variant="outline" key={team.id}>{team.name}</Badge>)}
-                  {thread.visibility_summary.public ? <Badge>Public</Badge> : null}
+                  {thread.visibility_summary.public ? <Badge variant="outline" className="border-signal/40 text-signal">Public</Badge> : null}
                 </>
-              }
-              aside={
-                <MetricStrip
-                  items={[
-                    { label: "Messages", value: thread.messages.length },
-                    { label: "Created", value: formatDate(thread.created_at) }
-                  ]}
-                />
               }
             />
 
-            <section className="grid gap-4" aria-label="Thread messages">
+            <section className="flex min-w-0 flex-col" aria-label="Thread messages">
               {thread.messages.length === 0 ? (
                 <Empty className="border py-16">
                   <EmptyHeader>
@@ -271,20 +259,26 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
               ) : null}
 
               {thread.messages.map((message, index) => (
-                <Card key={message.id} className="min-w-0">
-                  <CardHeader className="border-b">
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <span className="font-mono text-[0.65rem] tracking-[0.12em] text-muted-foreground uppercase">Message {index + 1}</span>
-                      <h2 className="break-words font-heading text-sm font-semibold">
-                        {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
-                      </h2>
-                      <MonoValue>{message.id}</MonoValue>
-                      <time className="text-xs text-muted-foreground" dateTime={message.created_at}>
-                        {formatDate(message.created_at)}
-                      </time>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="grid min-w-0 gap-5">
+                <article
+                  key={message.id}
+                  className={cn(
+                    "relative min-w-0 pb-10 pl-7 sm:pb-14 sm:pl-9",
+                    "before:absolute before:top-[12px] before:-bottom-[8px] before:left-[3px] before:w-px before:bg-line-strong last:pb-0 last:before:hidden",
+                    "after:absolute after:top-[9px] after:left-0 after:size-[7px] after:rounded-full after:shadow-[0_0_0_5px_var(--background)]",
+                    index === thread.messages.length - 1 ? "after:bg-signal" : "after:bg-foreground"
+                  )}
+                >
+                  <header className="mb-4 flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <h2 className="text-[15px] font-[560] break-words">
+                      {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
+                    </h2>
+                    <span className="font-mono text-[11.5px] tracking-[0.02em] text-faint">{String(index + 1).padStart(2, "0")}</span>
+                    <MonoValue className="hidden text-[11px] text-faint sm:inline">{message.id}</MonoValue>
+                    <time className="ml-auto font-mono text-[11.5px] tracking-[0.02em] text-muted-foreground" dateTime={message.created_at}>
+                      {formatDate(message.created_at)}
+                    </time>
+                  </header>
+                  <div className="grid min-w-0 gap-5">
                     <MessageContent
                       body={message.body}
                       contentType={message.body_content_type}
@@ -293,24 +287,23 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
                     />
                     {message.assets.length > 0 ? (
                       <div className="grid gap-4">
-                        <Separator />
-                        <span className="font-mono text-[0.65rem] tracking-[0.12em] text-muted-foreground uppercase">Attachments</span>
+                        <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Attachments</span>
                         {message.assets.map((asset) => {
                           const resolution = assetResolutions[asset.id];
                           const unavailable = asset.unavailable || resolution?.available === false;
                           return (
-                            <div className="grid gap-3 border p-3" key={asset.id}>
+                            <div className="grid gap-3 rounded-[14px] border bg-card p-3" key={asset.id}>
                               {!asset.purged_at && !unavailable && resolution?.preview_url ? (
                                 // eslint-disable-next-line @next/next/no-img-element
-                                <img className="max-h-[32rem] w-full object-contain" src={resolution.preview_url} alt={asset.file_name} loading="lazy" />
+                                <img className="max-h-[36rem] w-full rounded-lg bg-secondary object-contain" src={resolution.preview_url} alt={asset.file_name} loading="lazy" />
                               ) : null}
                               {isPreviewableImage(asset) && !resolution?.preview_url && !resolution?.preview_failed && !unavailable ? (
-                                <Skeleton className="h-64 w-full rounded-none" />
+                                <Skeleton className="h-64 w-full" />
                               ) : null}
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <span className="min-w-0">
-                                  <strong className="block truncate text-xs">{asset.file_name}</strong>
-                                  <span className="text-xs text-muted-foreground">{asset.mime_type || "File"} · {formatBytes(asset.size_bytes)}</span>
+                                  <strong className="block truncate text-sm font-medium">{asset.file_name}</strong>
+                                  <span className="font-mono text-[11px] text-muted-foreground">{asset.mime_type || "File"} · {formatBytes(asset.size_bytes)}</span>
                                 </span>
                                 {asset.purged_at ? (
                                   <Badge variant="destructive">Deleted by owner</Badge>
@@ -319,15 +312,19 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
                                 ) : (
                                   <span className="flex shrink-0 flex-wrap gap-2">
                                     {asset.preview_path && !resolution?.preview_url && (!isPreviewableImage(asset) || resolution?.preview_failed) ? (
-                                      <Button variant="outline" type="button" disabled={assetBusy === `preview:${asset.id}`} onClick={() => void resolveAsset(asset, "preview")}>
-                                        <EyeIcon data-icon="inline-start" />
-                                        {assetBusy === `preview:${asset.id}` ? "Loading" : resolution?.preview_failed ? "Retry preview" : "Preview"}
+                                      <Button variant="outline" size="sm" type="button" disabled={assetBusy === `preview:${asset.id}`} onClick={() => void resolveAsset(asset, "preview")}>
+                                        <BusyLabel busy={assetBusy === `preview:${asset.id}`}>
+                                          <EyeIcon data-icon="inline-start" />
+                                          {resolution?.preview_failed ? "Retry preview" : "Preview"}
+                                        </BusyLabel>
                                       </Button>
                                     ) : null}
                                     {asset.download_path ? (
-                                      <Button variant="outline" type="button" disabled={assetBusy === `download:${asset.id}`} onClick={() => void resolveAsset(asset, "download")}>
-                                        <DownloadIcon data-icon="inline-start" />
-                                        {assetBusy === `download:${asset.id}` ? "Signing" : "Open"}
+                                      <Button variant="outline" size="sm" type="button" disabled={assetBusy === `download:${asset.id}`} onClick={() => void resolveAsset(asset, "download")}>
+                                        <BusyLabel busy={assetBusy === `download:${asset.id}`}>
+                                          <DownloadIcon data-icon="inline-start" />
+                                          Open
+                                        </BusyLabel>
                                       </Button>
                                     ) : null}
                                   </span>
@@ -338,8 +335,8 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
                         })}
                       </div>
                     ) : null}
-                  </CardContent>
-                </Card>
+                  </div>
+                </article>
               ))}
             </section>
           </>
@@ -350,21 +347,18 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
 
 function OwnerThreadSkeleton() {
   return (
-    <div className="grid gap-6" aria-label="Loading owner content" aria-busy="true">
-      <div className="grid gap-3 border-b pb-8">
+    <div className="grid gap-10" aria-label="Loading owner content" aria-busy="true">
+      <div className="grid gap-4 border-b pb-10">
         <Skeleton className="h-3 w-40" />
-        <Skeleton className="h-10 w-3/4" />
+        <Skeleton className="h-12 w-3/4" />
         <Skeleton className="h-3 w-1/2" />
       </div>
       {Array.from({ length: 2 }).map((_, index) => (
-        <Card key={index}>
-          <CardHeader className="border-b"><Skeleton className="h-5 w-48" /></CardHeader>
-          <CardContent className="grid gap-3">
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-5/6" />
-            <Skeleton className="h-3 w-2/3" />
-          </CardContent>
-        </Card>
+        <div className="grid gap-3 pl-7 sm:pl-9" key={index}>
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-3 w-full" />
+          <Skeleton className="h-3 w-5/6" />
+        </div>
       ))}
     </div>
   );

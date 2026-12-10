@@ -51,7 +51,6 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { CopyButton } from "../components/copy-button";
-import { fetchSession } from "../components/session";
 import {
   DetailRow,
   MetricStrip,
@@ -154,14 +153,13 @@ export function KeysView() {
     else setLoadingMore(true);
     setError(null);
     try {
-      const session = await fetchSession();
-      if (!session) {
-        router.replace("/login?next=/keys");
-        return;
-      }
       const query = new URLSearchParams({ limit: "25" });
       if (cursor) query.set("cursor", cursor);
       const response = await fetch(`/api/keys?${query.toString()}`, { cache: "no-store" });
+      if (response.status === 401) {
+        router.replace("/login?next=/keys");
+        return;
+      }
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
       const next = (data.credentials ?? data.keys ?? []) as Credential[];
@@ -430,7 +428,7 @@ export function KeysView() {
             <CardDescription>Active and revoked credentials, including scopes and safe usage metadata.</CardDescription>
             <CardAction>
               <Button variant="outline" onClick={() => void loadCredentials()} disabled={loading}>
-                {loading ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
+                <RefreshCwIcon data-icon="inline-start" />
                 Refresh
               </Button>
             </CardAction>
@@ -540,8 +538,8 @@ export function KeysView() {
 function SecretRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">{label}</span>
-      <div className="flex min-w-0 items-center gap-2 border bg-muted/40 p-2">
+      <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">{label}</span>
+      <div className="flex min-w-0 items-center gap-2 rounded-xl border bg-secondary/50 p-2 pl-3">
         <MonoValue className="flex-1 text-foreground">{value}</MonoValue>
         <CopyButton value={value} label={`Copy ${label}`} />
       </div>
@@ -559,12 +557,12 @@ function RaycastSetupPanel({ setup }: { setup: RaycastSetup }) {
       </dl>
       <Separator />
       <section className="flex flex-col gap-3">
-        <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">Install commands</span>
+        <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Install commands</span>
         {setup.install_commands.map((command) => <SecretRow key={command} label="Terminal" value={command} />)}
       </section>
       <Separator />
       <section className="flex flex-col gap-3">
-        <span className="font-mono text-[0.65rem] tracking-[0.1em] text-muted-foreground uppercase">Raycast preferences</span>
+        <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Raycast preferences</span>
         {setup.preferences.map((preference) => {
           const value = setupPreferenceValue(preference, setup);
           return preference.value ? (

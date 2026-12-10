@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { fetchSession } from "../components/session";
+import { BusyLabel } from "../components/busy-label";
 import { AuthShell } from "./auth-shell";
 import styles from "./auth.module.css";
 
@@ -53,7 +54,7 @@ export function LoginView() {
           <label className={styles.label}>Password<input autoComplete="current-password" className={styles.input} value={password} onChange={(e)=>setPassword(e.target.value)} placeholder="Your password" type="password" required/></label>
         </div>
         {error && <div className={styles.error} role="alert"><strong>Could not sign in.</strong><span>{error}</span></div>}
-        <button className={styles.submit} type="submit" disabled={loading || checkingSession || !email.trim() || !password}>{loading ? "Signing in…" : checkingSession ? "Checking session…" : "Sign in"}</button>
+        <button className={styles.submit} type="submit" disabled={loading || checkingSession || !email.trim() || !password}><BusyLabel busy={loading || checkingSession}>Sign in</BusyLabel></button>
         <p className={styles.note}>Invitation only. Ask your deployment owner for access.</p>
       </form>
     </AuthShell>
