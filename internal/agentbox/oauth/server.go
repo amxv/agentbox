@@ -310,19 +310,19 @@ func (s *Server) decideAuthorization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if callbackErr != "" {
-		http.Redirect(w, r, s.authorizationRedirect(a, "error", callbackErr), http.StatusSeeOther)
+		continueToClient(w, s.authorizationRedirect(a, "error", callbackErr))
 		return
 	}
 	switch form.Get("decision") {
 	case "deny":
-		http.Redirect(w, r, s.authorizationRedirect(a, "error", "access_denied"), http.StatusSeeOther)
+		continueToClient(w, s.authorizationRedirect(a, "error", "access_denied"))
 	case "approve":
 		redirect, err := s.approve(r.Context(), a, session.UserID)
 		if err != nil {
 			s.renderError(w, http.StatusServiceUnavailable, "The connection could not be saved. Try again in a moment.")
 			return
 		}
-		http.Redirect(w, r, redirect, http.StatusSeeOther)
+		continueToClient(w, redirect)
 	default:
 		s.renderError(w, http.StatusBadRequest, "Choose Approve or Deny.")
 	}

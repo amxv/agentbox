@@ -172,9 +172,12 @@ func TestMCPOAuthAuthorizationCodeFlow(t *testing.T) {
 		t.Fatalf("forged csrf status=%d", response.Code)
 	}
 	approved := decision(oauthTestIssuer, match[1])
-	location, err := url.Parse(approved.Header().Get("Location"))
-	if approved.Code != http.StatusSeeOther || err != nil || !strings.HasPrefix(location.String(), callback+"?") || location.Query().Get("state") != "st" || location.Query().Get("iss") != oauthTestIssuer {
-		t.Fatalf("approval status=%d location=%q", approved.Code, approved.Header().Get("Location"))
+	// Consent ends on this origin and hands the browser to the client with a
+	// Refresh navigation, so a callback that redirects again is not blocked by
+	// the consent page's CSP form-action.
+	location, err := url.Parse(strings.TrimPrefix(approved.Header().Get("Refresh"), "0;url="))
+	if approved.Code != http.StatusOK || approved.Header().Get("Location") != "" || !strings.HasPrefix(approved.Header().Get("Refresh"), "0;url=") || err != nil || !strings.HasPrefix(location.String(), callback+"?") || location.Query().Get("state") != "st" || location.Query().Get("iss") != oauthTestIssuer {
+		t.Fatalf("approval status=%d refresh=%q", approved.Code, approved.Header().Get("Refresh"))
 	}
 	code := location.Query().Get("code")
 
