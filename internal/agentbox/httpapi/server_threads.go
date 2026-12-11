@@ -432,7 +432,10 @@ func (s *Server) threadView(w http.ResponseWriter, r *http.Request, threadID str
 
 func (s *Server) mcpHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet && r.Method != http.MethodPost && r.Method != http.MethodDelete {
+		// HEAD goes through authentication so an unauthenticated probe gets the
+		// OAuth challenge: Gemini starts discovery with HEAD and does not register
+		// a client after a bare 405.
+		if r.Method != http.MethodGet && r.Method != http.MethodPost && r.Method != http.MethodDelete && r.Method != http.MethodHead {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
@@ -462,6 +465,11 @@ func (s *Server) mcpHandler() http.Handler {
 		}
 		if len(authContext.Scopes) > 0 && !hasScope(*authContext, "mcp:use") {
 			writeCodedError(w, http.StatusForbidden, "PERMISSION_DENIED", "mcp:use scope is required.")
+			return
+		}
+		if r.Method == http.MethodHead {
+			w.Header().Set("Allow", "GET, POST, DELETE")
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 		mcpserver.NewHTTPHandler(*authContext, s.service, s.requestBaseURL(r)).ServeHTTP(w, r)

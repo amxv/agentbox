@@ -95,6 +95,11 @@ func TestMCPRequiresOAuthOrBearerAndAdvertisesMetadata(t *testing.T) {
 	if unauthenticated.Code != http.StatusUnauthorized || !strings.Contains(unauthenticated.Header().Get("WWW-Authenticate"), `resource_metadata="https://agentbox.example/.well-known/oauth-protected-resource/api/mcp"`) {
 		t.Fatalf("challenge status=%d header=%q", unauthenticated.Code, unauthenticated.Header().Get("WWW-Authenticate"))
 	}
+	// Gemini probes with HEAD first and only registers after a challenge.
+	head := env.do(httptest.NewRequest(http.MethodHead, "/api/mcp", nil))
+	if head.Code != http.StatusUnauthorized || !strings.Contains(head.Header().Get("WWW-Authenticate"), "resource_metadata=") {
+		t.Fatalf("HEAD challenge status=%d header=%q", head.Code, head.Header().Get("WWW-Authenticate"))
+	}
 	key, err := env.svc.CreateAPIKeyWithScopes(t.Context(), types.AuthContext{SubjectType: types.AuthSubjectUserSession, ActorName: "Alice", UserID: "usr_a"}, "local", []string{"threads:read", "mcp:use"})
 	if err != nil {
 		t.Fatal(err)
