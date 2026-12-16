@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../../../components/busy-label";
 import { attributionLabel } from "../../../components/attribution";
+import { useThreadTitle } from "../../../components/use-thread-title";
 import { MonoValue, PanelHeader, PanelMain } from "../../../components/panel-shell";
 import { MessageContent } from "../../../threads/[threadId]/message-content";
 import { isPlainTextMessage } from "../../../threads/[threadId]/markdown-utils";
@@ -87,6 +88,7 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
   const [assetResolutions, setAssetResolutions] = useState<Record<string, AssetResolution>>({});
   const [assetBusy, setAssetBusy] = useState<string | null>(null);
   const markdownPreview = useThreadMarkdownPreview(threadId, "local");
+  useThreadTitle(thread);
 
   const plainTextCount = thread?.messages.filter((message) => isPlainTextMessage(message.body, message.body_content_type)).length ?? 0;
 

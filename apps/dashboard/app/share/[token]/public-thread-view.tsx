@@ -7,6 +7,7 @@ import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../com
 import { MessageContent } from "../../threads/[threadId]/message-content";
 import { isPlainTextMessage } from "../../threads/[threadId]/markdown-utils";
 import { attributionLabel } from "../../components/attribution";
+import { useThreadTitle } from "../../components/use-thread-title";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 import { BusyLabel } from "../../components/busy-label";
@@ -87,6 +88,7 @@ export function PublicThreadView({ token }: { token: string }) {
   const [previewBusy, setPreviewBusy] = useState<string | null>(null);
   const [assetResolutions, setAssetResolutions] = useState<Record<string, AssetResolution>>({});
   const markdownPreview = useThreadMarkdownPreview(thread?.id ?? `public:${token}`, "local");
+  useThreadTitle(thread);
 
   const plainTextCount = thread?.messages.filter((message) => isPlainTextMessage(message.body, message.body_content_type)).length ?? 0;
 

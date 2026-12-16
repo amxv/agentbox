@@ -44,6 +44,7 @@ import { MessageComposer } from "../../components/message-composer";
 import { postDashboardMessage } from "../../components/agentbox-write";
 import { fetchCached, readCache, UnauthorizedError } from "../../components/api-cache";
 import { threadViewPath } from "../../components/api-paths";
+import { useThreadTitle } from "../../components/use-thread-title";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
@@ -162,6 +163,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const [markdownPreviewErrors, setMarkdownPreviewErrors] = useState<Record<string, string>>({});
   const [expandedMarkdownPreviews, setExpandedMarkdownPreviews] = useState<Set<string>>(() => new Set());
   const markdownPreview = useThreadMarkdownPreview(threadId);
+  useThreadTitle(thread);
   const currentThread = useRef<Thread | null>(null);
   const probedAt = useRef(Date.now());
   const pendingProbe = useRef(false);
