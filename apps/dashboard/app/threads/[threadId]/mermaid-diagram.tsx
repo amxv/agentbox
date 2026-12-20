@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize2Icon, ShieldAlertIcon, WorkflowIcon } from "lucide-react";
+import { Maximize2Icon, ShieldAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -9,15 +9,11 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle
+  CardHeader
 } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
-  DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -102,13 +98,7 @@ export function MermaidDiagram({ chart }: { chart: string }) {
     <>
       <Card size="sm" className="my-4">
         <CardHeader className="border-b">
-          <div className="flex min-w-0 items-center gap-2">
-            <WorkflowIcon />
-            <div>
-              <CardTitle>Mermaid diagram</CardTitle>
-              <CardDescription>Rendered from the message source.</CardDescription>
-            </div>
-          </div>
+          <span className="font-mono text-xs text-muted-foreground">mermaid</span>
           <CardAction className="flex items-center gap-2">
             {state.status === "ready" ? (
               <Button
@@ -147,14 +137,8 @@ export function MermaidDiagram({ chart }: { chart: string }) {
       </Card>
 
       <Dialog open={fullscreenOpen} onOpenChange={setFullscreenOpen}>
-        <DialogContent className="max-h-[92vh] w-[min(96vw,75rem)] max-w-none grid-rows-[auto_minmax(0,1fr)] sm:max-w-none">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <WorkflowIcon />
-              Mermaid diagram
-            </DialogTitle>
-            <DialogDescription>Fullscreen view. Press Escape or use the close button to return.</DialogDescription>
-          </DialogHeader>
+        <DialogContent aria-describedby={undefined} className="max-h-[92vh] w-[min(96vw,75rem)] max-w-none grid-rows-[auto_minmax(0,1fr)] sm:max-w-none">
+          <DialogTitle className="font-mono text-xs font-normal text-muted-foreground">mermaid</DialogTitle>
           {state.status === "ready" ? (
             <div
               className="min-h-0 overflow-auto border bg-card p-6 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-h-full [&_svg]:max-w-full"
