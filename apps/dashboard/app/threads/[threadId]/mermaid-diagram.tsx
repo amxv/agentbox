@@ -3,7 +3,6 @@
 import { Maximize2Icon, ShieldAlertIcon } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,13 +10,9 @@ import {
   CardContent,
   CardHeader
 } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogTitle
-} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CopyButton } from "../../components/copy-button";
+import { MermaidCanvas } from "./mermaid-canvas";
 
 function getResolvedTheme() {
   if (typeof window === "undefined") return "light";
@@ -119,7 +114,18 @@ export function MermaidDiagram({ chart }: { chart: string }) {
           {state.status === "loading" ? <Skeleton className="h-64 w-full" /> : null}
           {state.status === "ready" ? (
             <div
-              className="min-h-48 overflow-x-auto border bg-card p-4 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+              role="button"
+              tabIndex={0}
+              aria-label="Open Mermaid diagram fullscreen"
+              title="Open fullscreen"
+              className="min-h-48 cursor-zoom-in overflow-x-auto border bg-card p-4 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full"
+              onClick={() => setFullscreenOpen(true)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  setFullscreenOpen(true);
+                }
+              }}
               dangerouslySetInnerHTML={{ __html: state.svg }}
             />
           ) : null}
@@ -136,19 +142,9 @@ export function MermaidDiagram({ chart }: { chart: string }) {
         </CardContent>
       </Card>
 
-      <Dialog open={fullscreenOpen} onOpenChange={setFullscreenOpen}>
-        <DialogContent aria-describedby={undefined} className="max-h-[92vh] w-[min(96vw,75rem)] max-w-none grid-rows-[auto_minmax(0,1fr)] sm:max-w-none">
-          <DialogTitle className="font-mono text-xs font-normal text-muted-foreground">mermaid</DialogTitle>
-          {state.status === "ready" ? (
-            <div
-              className="min-h-0 overflow-auto border bg-card p-6 [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-h-full [&_svg]:max-w-full"
-              dangerouslySetInnerHTML={{ __html: state.svg }}
-            />
-          ) : (
-            <div className="flex min-h-64 items-center justify-center"><Badge variant="secondary">Diagram unavailable</Badge></div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {state.status === "ready" ? (
+        <MermaidCanvas svg={state.svg} chart={chart} open={fullscreenOpen} onOpenChange={setFullscreenOpen} />
+      ) : null}
     </>
   );
 }
