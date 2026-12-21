@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { AppNav } from "./app-nav";
+import { OpenCopiedLink } from "./open-copied-link";
 import { PanelPage } from "./panel-shell";
 import { PanelSessionProvider } from "./panel-session";
 
@@ -21,14 +22,21 @@ function isPanelRoute(pathname: string) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
-  if (!isPanelRoute(pathname)) return children;
+  const page = isPanelRoute(pathname)
+    ? (
+      <PanelSessionProvider>
+        <PanelPage>
+          <AppNav />
+          {children}
+        </PanelPage>
+      </PanelSessionProvider>
+    )
+    : children;
 
   return (
-    <PanelSessionProvider>
-      <PanelPage>
-        <AppNav />
-        {children}
-      </PanelPage>
-    </PanelSessionProvider>
+    <>
+      {page}
+      <OpenCopiedLink />
+    </>
   );
 }
