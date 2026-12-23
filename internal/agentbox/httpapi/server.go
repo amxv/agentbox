@@ -12,6 +12,7 @@ import (
 
 	"agentbox/internal/agentbox/auth"
 	"agentbox/internal/agentbox/config"
+	"agentbox/internal/agentbox/mcpserver"
 	"agentbox/internal/agentbox/messageformat"
 	"agentbox/internal/agentbox/oauth"
 	"agentbox/internal/agentbox/service"
@@ -23,6 +24,8 @@ type Server struct {
 	service *service.Service
 	mux     *http.ServeMux
 	oauth   *oauth.Server
+	// mcpHandshake answers MCP connection setup without the database.
+	mcpHandshake http.Handler
 }
 
 func NewServer(cfg config.Config, svc *service.Service) *Server {
@@ -30,6 +33,8 @@ func NewServer(cfg config.Config, svc *service.Service) *Server {
 		cfg:     cfg,
 		service: svc,
 		mux:     http.NewServeMux(),
+
+		mcpHandshake: mcpserver.NewHandshakeHandler(),
 	}
 	// OAuth signs users in on the dashboard origin, so it needs that origin
 	// configured; without it the MCP endpoint accepts API keys only.
@@ -41,7 +46,7 @@ func NewServer(cfg config.Config, svc *service.Service) *Server {
 	if svc != nil {
 		store = svc.OAuthStore()
 	}
-	server.oauth = oauth.New(oauth.Config{Issuer: issuer, ServiceName: "Agentbox", DCRRedirectHosts: cfg.OAuthDCRRedirectHosts}, store, server.oauthSession)
+	server.oauth = oauth.New(oauth.Config{Issuer: issuer, ServiceName: "Agentbox", SigningKey: cfg.OAuthSigningKey(), DCRRedirectHosts: cfg.OAuthDCRRedirectHosts}, store, server.oauthSession)
 	server.routes()
 	return server
 }

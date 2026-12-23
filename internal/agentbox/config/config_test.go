@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 func TestLoadFromEnvDefaultsAndVercelMultipartLimit(t *testing.T) {
 	t.Setenv("VERCEL_ENV", "production")
@@ -103,5 +106,21 @@ func TestTrustedAppPublicURLNormalizesOnlyDashboardOrigins(t *testing.T) {
 				t.Fatalf("TrustedAppPublicURL()=%q err=%v want=%q", got, err, test.want)
 			}
 		})
+	}
+}
+
+func TestOAuthSigningKeyIsDerivedFromTheR2Secret(t *testing.T) {
+	if key := (Config{}).OAuthSigningKey(); key != nil {
+		t.Fatalf("a missing secret must not yield a key, got %d bytes", len(key))
+	}
+	first := Config{R2SecretAccessKey: "secret-one"}.OAuthSigningKey()
+	if len(first) != 32 || bytes.Contains(first, []byte("secret-one")) {
+		t.Fatalf("derived key has %d bytes", len(first))
+	}
+	if !bytes.Equal(first, Config{R2SecretAccessKey: "secret-one"}.OAuthSigningKey()) {
+		t.Fatal("derivation is not stable across processes")
+	}
+	if bytes.Equal(first, Config{R2SecretAccessKey: "secret-two"}.OAuthSigningKey()) {
+		t.Fatal("different secrets yield the same key")
 	}
 }

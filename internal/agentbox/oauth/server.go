@@ -1,8 +1,10 @@
 // Package oauth is agentbox's built-in OAuth 2.1 authorization server for its
 // MCP endpoint. Users sign in with their agentbox account, approve an
-// assistant once, and the assistant receives short-lived opaque access tokens
-// for /api/mcp. All state lives in the agentbox database, so a fork needs no
-// signing keys or extra services.
+// assistant once, and the assistant receives short-lived access tokens for
+// /api/mcp. All state lives in the agentbox database, which decides every
+// request for data. Access tokens are also signed so that the MCP handshake
+// needs no query; the caller derives that key from a secret it already has, so
+// a fork needs no extra secrets or services.
 package oauth
 
 import (
@@ -18,8 +20,10 @@ import (
 )
 
 const (
-	// AccessTTL is the access-token lifetime.
-	AccessTTL = time.Hour
+	// AccessTTL is the access-token lifetime. Every refresh is a database write
+	// that can wake a suspended database, so it is hours, not minutes. Revoking
+	// a grant does not wait for it: the database is checked for all data.
+	AccessTTL = 8 * time.Hour
 	// RefreshTTL is how long an unused grant lives. Every refresh renews it.
 	RefreshTTL = 30 * 24 * time.Hour
 	CodeTTL    = 5 * time.Minute
@@ -54,6 +58,9 @@ const (
 type Config struct {
 	Issuer      string
 	ServiceName string
+	// SigningKey signs access tokens. Without one, no token proves anything by
+	// itself and the database checks every request.
+	SigningKey []byte
 	// DCRRedirectHosts extends the built-in HTTPS callback hosts accepted by
 	// dynamic client registration. Loopback callbacks are always accepted.
 	DCRRedirectHosts []string

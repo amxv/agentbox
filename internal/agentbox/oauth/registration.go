@@ -233,8 +233,12 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
-	if validToken(AccessTokenPrefix, token) || validToken(RefreshTokenPrefix, token) {
-		if err := s.store.RevokeOAuthToken(r.Context(), hashSecret(token), client.ID); err != nil && !errors.Is(err, types.ErrOAuthNotFound) {
+	hash, known := HashAccessToken(token)
+	if validRefreshToken(token) {
+		hash, known = hashSecret(token), true
+	}
+	if known {
+		if err := s.store.RevokeOAuthToken(r.Context(), hash, client.ID); err != nil && !errors.Is(err, types.ErrOAuthNotFound) {
 			oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 			return
 		}

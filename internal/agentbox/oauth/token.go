@@ -65,7 +65,7 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, p url.Valu
 		oauthError(w, http.StatusBadRequest, "invalid_grant")
 		return
 	}
-	pair, access, refresh, err := newTokenPair(now)
+	pair, access, refresh, err := s.newTokenPair(now)
 	if err != nil {
 		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 		return
@@ -79,7 +79,7 @@ func (s *Server) exchangeCode(w http.ResponseWriter, r *http.Request, p url.Valu
 
 func (s *Server) exchangeRefresh(w http.ResponseWriter, r *http.Request, p url.Values, client Client) {
 	refresh := p.Get("refresh_token")
-	if !validToken(RefreshTokenPrefix, refresh) || p.Has("code") || p.Has("code_verifier") || p.Has("redirect_uri") {
+	if !validRefreshToken(refresh) || p.Has("code") || p.Has("code_verifier") || p.Has("redirect_uri") {
 		oauthError(w, http.StatusBadRequest, "invalid_grant")
 		return
 	}
@@ -92,7 +92,7 @@ func (s *Server) exchangeRefresh(w http.ResponseWriter, r *http.Request, p url.V
 		}
 	}
 	now := s.now().UTC()
-	pair, access, next, err := newTokenPair(now)
+	pair, access, next, err := s.newTokenPair(now)
 	if err != nil {
 		oauthError(w, http.StatusServiceUnavailable, "temporarily_unavailable")
 		return
@@ -152,8 +152,9 @@ func tokenResponse(w http.ResponseWriter, access, refresh string, scopes []strin
 }
 
 // newTokenPair generates an access and refresh token and their stored hashes.
-func newTokenPair(now time.Time) (types.OAuthTokenPair, string, string, error) {
-	access, err := opaqueToken()
+func (s *Server) newTokenPair(now time.Time) (types.OAuthTokenPair, string, string, error) {
+	accessExpiresAt := now.Add(AccessTTL)
+	access, err := s.newAccessToken(accessExpiresAt)
 	if err != nil {
 		return types.OAuthTokenPair{}, "", "", err
 	}
@@ -161,23 +162,13 @@ func newTokenPair(now time.Time) (types.OAuthTokenPair, string, string, error) {
 	if err != nil {
 		return types.OAuthTokenPair{}, "", "", err
 	}
-	access = AccessTokenPrefix + access
 	refresh = RefreshTokenPrefix + refresh
 	return types.OAuthTokenPair{
 		AccessHash:       hashSecret(access),
-		AccessExpiresAt:  now.Add(AccessTTL),
+		AccessExpiresAt:  accessExpiresAt,
 		RefreshHash:      hashSecret(refresh),
 		RefreshExpiresAt: now.Add(RefreshTTL),
 	}, access, refresh, nil
-}
-
-// HashAccessToken returns the stored form of a well-formed access token, or
-// false for anything else.
-func HashAccessToken(token string) (string, bool) {
-	if !validToken(AccessTokenPrefix, token) {
-		return "", false
-	}
-	return hashSecret(token), true
 }
 
 // tokenForm reads a bounded form-encoded POST body with no query string and
@@ -281,8 +272,9 @@ func validOpaque(value string) bool {
 	return err == nil && len(decoded) == 32 && len(value) == 43
 }
 
-func validToken(prefix, value string) bool {
-	return strings.HasPrefix(value, prefix) && validOpaque(strings.TrimPrefix(value, prefix))
+func validRefreshToken(value string) bool {
+	opaque, ok := strings.CutPrefix(value, RefreshTokenPrefix)
+	return ok && validOpaque(opaque)
 }
 
 func validVerifier(value string) bool {

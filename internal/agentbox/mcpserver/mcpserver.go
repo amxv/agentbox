@@ -34,10 +34,12 @@ func New(auth types.AuthContext, svc *service.Service, baseURLs ...string) *mcp.
 }
 
 func NewHTTPHandler(auth types.AuthContext, svc *service.Service, baseURLs ...string) http.Handler {
+	return streamableHandler(func() *mcp.Server { return New(auth, svc, baseURLs...) })
+}
+
+func streamableHandler(newServer func() *mcp.Server) http.Handler {
 	return mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server {
-			return New(auth, svc, baseURLs...)
-		},
+		func(*http.Request) *mcp.Server { return newServer() },
 		&mcp.StreamableHTTPOptions{
 			Stateless:                  true,
 			JSONResponse:               true,

@@ -25,6 +25,8 @@ type oauthTestEnv struct {
 	t      *testing.T
 	server *Server
 	svc    *service.Service
+	repo   *db.MemoryRepository
+	cfg    config.Config
 	cookie *http.Cookie
 }
 
@@ -37,7 +39,8 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 		t.Fatal(err)
 	}
 	repo.Users = append(repo.Users, testUser("global", "usr_a", "a@example.com", "Alice", "member", passwordHash))
-	server := NewServer(config.Config{SessionCookieName: config.DefaultSessionCookieName, AppPublicURL: oauthTestIssuer}, svc)
+	cfg := config.Config{SessionCookieName: config.DefaultSessionCookieName, AppPublicURL: oauthTestIssuer, R2SecretAccessKey: "test-r2-secret"}
+	server := NewServer(cfg, svc)
 	login := httptest.NewRecorder()
 	server.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"email":"a@example.com","password":"let-me-in"}`)))
 	if login.Code != http.StatusOK {
@@ -52,7 +55,7 @@ func newOAuthTestEnv(t *testing.T) *oauthTestEnv {
 	if cookie == nil {
 		t.Fatal("login did not set a session cookie")
 	}
-	return &oauthTestEnv{t: t, server: server, svc: svc, cookie: cookie}
+	return &oauthTestEnv{t: t, server: server, svc: svc, repo: repo, cfg: cfg, cookie: cookie}
 }
 
 func (e *oauthTestEnv) do(request *http.Request) *httptest.ResponseRecorder {
@@ -224,9 +227,7 @@ func TestMCPOAuthAuthorizationCodeFlow(t *testing.T) {
 	if response := env.do(revoke); response.Code != http.StatusOK {
 		t.Fatalf("revoke status=%d body=%s", response.Code, response.Body.String())
 	}
-	if response := env.mcpInitialize(next["access_token"].(string)); response.Code != http.StatusUnauthorized {
-		t.Fatalf("revoked token MCP status=%d", response.Code)
-	}
+	env.expect("revoked token", next["access_token"].(string), mcpListThreads, http.StatusUnauthorized)
 	if response := env.form("/api/oauth/token", exchange, nil); response.Code != http.StatusBadRequest {
 		t.Fatalf("code replay status=%d", response.Code)
 	}

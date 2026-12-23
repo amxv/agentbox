@@ -451,6 +451,20 @@ func (s *Server) mcpHandler() http.Handler {
 		var authContext *types.AuthContext
 		var err error
 		if strings.HasPrefix(secret, oauth.AccessTokenPrefix) {
+			// Assistants reconnect often, some on a timer, and each query keeps
+			// a serverless database awake. The signature alone is enough for the
+			// handshake, which shows nothing private; the database decides
+			// everything else, so a revoked grant loses all data at once.
+			switch s.oauth.CheckAccessToken(secret) {
+			case oauth.AccessTokenExpired:
+				s.mcpUnauthorized(w, true)
+				return
+			case oauth.AccessTokenSigned:
+				if mcpserver.IsHandshake(r) {
+					serveMCP(w, r, s.mcpHandshake)
+					return
+				}
+			}
 			authContext, err = s.service.AuthenticateOAuthAccessToken(r.Context(), secret, s.oauth.Resource())
 		} else {
 			authContext, err = s.service.AuthenticateAPIKey(r.Context(), secret)
@@ -467,11 +481,17 @@ func (s *Server) mcpHandler() http.Handler {
 			writeCodedError(w, http.StatusForbidden, "PERMISSION_DENIED", "mcp:use scope is required.")
 			return
 		}
-		if r.Method == http.MethodHead {
-			w.Header().Set("Allow", "GET, POST, DELETE")
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		mcpserver.NewHTTPHandler(*authContext, s.service, s.requestBaseURL(r)).ServeHTTP(w, r)
+		serveMCP(w, r, mcpserver.NewHTTPHandler(*authContext, s.service, s.requestBaseURL(r)))
 	})
+}
+
+// serveMCP hands an authenticated request to an MCP handler. HEAD is accepted
+// only so that authentication can answer it.
+func serveMCP(w http.ResponseWriter, r *http.Request, handler http.Handler) {
+	if r.Method == http.MethodHead {
+		w.Header().Set("Allow", "GET, POST, DELETE")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	handler.ServeHTTP(w, r)
 }

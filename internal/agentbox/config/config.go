@@ -1,6 +1,8 @@
 package config
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"fmt"
 	"net/url"
 	"os"
@@ -70,6 +72,20 @@ func LoadFromEnv() Config {
 		cfg.SecureCookies = truthy(value)
 	}
 	return cfg
+}
+
+// OAuthSigningKey derives the key that signs MCP access tokens from the R2
+// secret, which every deployment must already have and which is always machine
+// generated, so signing needs no setting of its own. The derivation is one-way.
+// Replacing the R2 secret does not disconnect assistants: the database still
+// accepts tokens signed with the previous key until they expire.
+func (c Config) OAuthSigningKey() []byte {
+	if c.R2SecretAccessKey == "" {
+		return nil
+	}
+	mac := hmac.New(sha256.New, []byte(c.R2SecretAccessKey))
+	mac.Write([]byte("agentbox oauth access token v1"))
+	return mac.Sum(nil)
 }
 
 func (c Config) IsProduction() bool {
