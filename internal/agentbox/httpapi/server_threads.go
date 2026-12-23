@@ -445,6 +445,7 @@ func (s *Server) mcpHandler() http.Handler {
 		}
 		secret := bearerSecret(r)
 		if secret == "" {
+			logMCPRefusal(r, secret)
 			s.mcpUnauthorized(w, false)
 			return
 		}
@@ -457,6 +458,7 @@ func (s *Server) mcpHandler() http.Handler {
 			// everything else, so a revoked grant loses all data at once.
 			switch s.oauth.CheckAccessToken(secret) {
 			case oauth.AccessTokenExpired:
+				logMCPRefusal(r, secret)
 				s.mcpUnauthorized(w, true)
 				return
 			case oauth.AccessTokenSigned:
@@ -474,6 +476,7 @@ func (s *Server) mcpHandler() http.Handler {
 			return
 		}
 		if authContext == nil {
+			logMCPRefusal(r, secret)
 			s.mcpUnauthorized(w, true)
 			return
 		}
