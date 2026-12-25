@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { InboxView } from "./inbox-view";
+import { BoardView } from "./board-view";
 
 export const metadata: Metadata = {
   title: "Agentbox Inbox",
@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function ThreadsPage() {
-  return <InboxView />;
+  return <BoardView />;
 }

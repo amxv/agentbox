@@ -1,5 +1,7 @@
 "use client";
 
+import { UnauthorizedError } from "./api-cache";
+
 /** The signed-in person's private state for one thread. */
 export type ReaderState = {
   unread_count: number;
@@ -36,7 +38,7 @@ export async function updateReaderState(threadId: string, change: ReaderStateCha
 
 /** Records that the person has seen a thread up to a position. Tries again on the next call if saving fails. */
 export function markThreadShown(threadId: string, position: number) {
-  const previous = shownThrough.get(threadId) ?? 0;
+  const previous = shownPosition(threadId);
   if (position <= previous) return;
   shownThrough.set(threadId, position);
   updateReaderState(threadId, { read_through: position }).catch(() => {
@@ -44,9 +46,31 @@ export function markThreadShown(threadId: string, position: number) {
   });
 }
 
-export function isThreadUnread(thread: { id: string; message_count?: number; reader?: ReaderState }) {
-  if (!thread.reader?.unread_count) return false;
-  return (thread.message_count ?? 0) > (shownThrough.get(thread.id) ?? 0);
+type ListedThread = { id: string; message_count?: number; reader?: ReaderState };
+
+/** How many posts in a listed thread are new to this person, leaving out what this tab has shown since the list was loaded. */
+export function unreadPosts(thread: ListedThread) {
+  return Math.max(0, Math.min(thread.reader?.unread_count ?? 0, (thread.message_count ?? 0) - shownPosition(thread.id)));
+}
+
+export function isThreadUnread(thread: ListedThread) {
+  return unreadPosts(thread) > 0;
+}
+
+/** Position of the last message this tab has shown in a thread, or 0. */
+export function shownPosition(threadId: string) {
+  return shownThrough.get(threadId) ?? 0;
+}
+
+/** Marks every thread as read. The listed ones lose their dot at once, also in lists and threads loaded before. */
+export async function markAllThreadsRead(listed: ListedThread[]) {
+  const response = await fetch("/api/me/read-all", { method: "POST" });
+  if (response.status === 401) throw new UnauthorizedError(response.status);
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(data.error ?? `HTTP ${response.status}`);
+  }
+  for (const { id, message_count = 0 } of listed) shownThrough.set(id, Math.max(message_count, shownPosition(id)));
 }
 
 /** Forgets what was shown, so that it never applies to the next person who signs in. */
