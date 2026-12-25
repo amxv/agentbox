@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"agentbox/internal/agentbox/types"
+	migrationfiles "agentbox/migrations"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -194,18 +195,21 @@ func (l *queryLog) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.Tr
 
 func (l *queryLog) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
+// The messages are there before the index is, as in a release.
 func TestSearchUsesItsIndex(t *testing.T) {
 	repository, ctx := openPostgresTestRepository(t)
-	if err := repository.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	owner, err := repository.BootstrapOwner(ctx, "owner@example.com", "Owner", "hash")
+	migrations, err := migrationfiles.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
+	indexed := slices.IndexFunc(migrations, func(m migrationfiles.Migration) bool { return m.Name == "0030_thread_search_indexes.sql" })
+	if err := repository.applyMigrations(ctx, migrations[:indexed]); err != nil {
+		t.Fatal(err)
+	}
 	for _, statement := range []string{
+		`insert into users (id, email, display_name) values ('usr_owner', 'owner@example.com', 'Owner')`,
 		`insert into threads (id, owner_user_id, title, created_by)
-		 select 'thr_' || n, (select id from users), 'Thread ' || n, 'agent' from generate_series(1, 500) n`,
+		 select 'thr_' || n, 'usr_owner', 'Thread ' || n, 'agent' from generate_series(1, 500) n`,
 		`insert into messages (id, thread_id, position, author, body)
 		 select 'msg_' || t || '_' || p, 'thr_' || t, p, 'agent', (select string_agg(md5((t * p * w)::text), ' ') from generate_series(1, 20) w)
 		 from generate_series(1, 500) t, generate_series(1, 10) p`,
@@ -215,6 +219,22 @@ func TestSearchUsesItsIndex(t *testing.T) {
 		if _, err := repository.pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// Nothing may be analyzed after this, because a release doesn't do it either.
+	if err := repository.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Far too high a number here makes Postgres avoid an index for longer
+	// phrases, but only with more messages than a test can add quickly.
+	var messageRows, titleRows int
+	if err := repository.pool.QueryRow(ctx, `
+select (select reltuples::int from pg_class where oid = 'messages_body_trgm_idx'::regclass),
+       (select reltuples::int from pg_class where oid = 'threads_title_trgm_idx'::regclass)
+`).Scan(&messageRows, &titleRows); err != nil {
+		t.Fatal(err)
+	}
+	if messageRows != 5000 || titleRows != 500 {
+		t.Errorf("after migrating, Postgres expects %d messages and %d titles in the search indexes, want 5000 and 500", messageRows, titleRows)
 	}
 	log := &queryLog{}
 	poolConfig := repository.pool.Config()
@@ -229,14 +249,14 @@ func TestSearchUsesItsIndex(t *testing.T) {
 	for _, query := range []string{"zebra crossing", "the zebra crossing decision that we made on thursday about the new phone app"} {
 		for name, search := range map[string]func() (string, error){
 			"threads": func() (string, error) {
-				page, err := traced.SearchThreadsPage(ctx, owner.ID, types.SearchThreadParams{Query: query})
+				page, err := traced.SearchThreadsPage(ctx, "usr_owner", types.SearchThreadParams{Query: query})
 				if err != nil || len(page.Threads) != 1 {
 					return "", err
 				}
 				return page.Threads[0].ID, nil
 			},
 			"owner content": func() (string, error) {
-				page, err := traced.SearchOwnerContentThreadsPage(ctx, owner.ID, types.OwnerContentSearchParams{Query: query})
+				page, err := traced.SearchOwnerContentThreadsPage(ctx, "usr_owner", types.OwnerContentSearchParams{Query: query})
 				if err != nil || len(page.Threads) != 1 {
 					return "", err
 				}

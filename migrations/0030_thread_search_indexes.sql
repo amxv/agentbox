@@ -9,3 +9,8 @@ create index messages_body_trgm_idx
 
 create index threads_title_trgm_idx
   on threads using gin (title gin_trgm_ops);
+
+-- A new trigram index is recorded as having one row per trigram, over a
+-- thousand times too many, so Postgres avoids it for longer texts. This
+-- corrects the number.
+analyze messages, threads;
