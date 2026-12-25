@@ -1,22 +1,15 @@
 "use client";
 
 import { FileIcon, PaperclipIcon, SendIcon, UploadCloudIcon, XIcon } from "lucide-react";
-import { FormEvent, useRef, useState } from "react";
+import { useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { FieldDescription } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "./busy-label";
-
-type Props = {
-  label: string;
-  placeholder: string;
-  submitLabel: string;
-  onSubmit: (body: string, files: File[]) => Promise<void>;
-  canSubmit?: boolean;
-};
+import type { PostDraftState } from "./use-post-draft";
 
 function formatBytes(bytes: number) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -26,144 +19,176 @@ function formatBytes(bytes: number) {
   return `${value.toFixed(value >= 10 || index === 0 ? 0 : 1)} ${units[index]}`;
 }
 
-export function MessageComposer({ label, placeholder, submitLabel, onSubmit, canSubmit = true }: Props) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [body, setBody] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+/** The form around a post. Files can be dropped anywhere on it. */
+export function PostForm({
+  post,
+  className,
+  onSubmit,
+  children
+}: {
+  post: PostDraftState;
+  className?: string;
+  onSubmit: () => void;
+  children: ReactNode;
+}) {
   const [dragging, setDragging] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function addFiles(nextFiles: FileList | File[]) {
-    const incoming = Array.from(nextFiles);
-    if (incoming.length === 0) return;
-    setFiles((current) => [...current, ...incoming]);
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitting || !canSubmit || (!body.trim() && files.length === 0)) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      await onSubmit(body, files);
-      setBody("");
-      setFiles([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSubmitting(false);
-    }
-  }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <Card>
-        <CardHeader className="grid-cols-1 border-b sm:grid-cols-[minmax(0,1fr)_auto]">
-          <CardTitle>{label}</CardTitle>
-          <CardAction className="col-start-1 row-auto justify-self-stretch sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:justify-self-end">
-            <Button
-              className="w-full sm:w-auto"
-              disabled={submitting || !canSubmit || (!body.trim() && files.length === 0)}
-              type="submit"
-            >
-              <BusyLabel busy={submitting}>
-                <SendIcon data-icon="inline-start" />
-                {submitLabel}
-              </BusyLabel>
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel className="sr-only">Message</FieldLabel>
-              <Textarea
-                className="min-h-40 resize-y"
-                placeholder={placeholder}
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-              />
-              <FieldDescription>Markdown is detected automatically. Attachments keep their selected order.</FieldDescription>
-            </Field>
+    <form
+      className={cn("group/post", className)}
+      data-dragging={dragging || undefined}
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(false);
+        if (!post.busy) post.addFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
+      {children}
+    </form>
+  );
+}
 
-            <div
-              className={cn(
-                "flex min-h-28 items-center justify-center rounded-2xl border border-dashed p-6 text-center transition-colors",
-                dragging ? "border-foreground bg-secondary" : "border-line-strong hover:border-faint hover:bg-secondary/50"
-              )}
-              role="button"
-              tabIndex={0}
-              onClick={() => inputRef.current?.click()}
-              onDragEnter={(event) => {
-                event.preventDefault();
-                setDragging(true);
-              }}
-              onDragOver={(event) => event.preventDefault()}
-              onDragLeave={(event) => {
-                event.preventDefault();
-                setDragging(false);
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                setDragging(false);
-                addFiles(event.dataTransfer.files);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  inputRef.current?.click();
-                }
-              }}
-            >
-              <input
-                ref={inputRef}
-                multiple
-                hidden
-                type="file"
-                onChange={(event) => {
-                  if (event.target.files) addFiles(event.target.files);
-                  event.target.value = "";
-                }}
-              />
-              <span className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
-                {dragging ? <UploadCloudIcon /> : <PaperclipIcon />}
-                <span>{dragging ? "Release to attach files" : "Drop files here or click to attach"}</span>
+export function PostSubmitButton({ post, label, canSubmit = true }: {
+  post: PostDraftState;
+  label: string;
+  canSubmit?: boolean;
+}) {
+  return (
+    <Button type="submit" disabled={post.busy !== null || !canSubmit || !post.hasContent}>
+      <BusyLabel busy={post.busy === "posting"}>
+        <SendIcon data-icon="inline-start" />
+        {label}
+      </BusyLabel>
+    </Button>
+  );
+}
+
+/** Text and files, with what went wrong last time above them. */
+export function PostFields({ post, placeholder, textRef, textClassName }: {
+  post: PostDraftState;
+  placeholder: string;
+  textRef?: Ref<HTMLTextAreaElement>;
+  textClassName?: string;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  return (
+    <>
+      {post.error ? (
+        <Alert variant="destructive" className="shrink-0">
+          <AlertTitle>{post.error.title}</AlertTitle>
+          <AlertDescription>{post.error.detail}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {post.lostFileNames.length > 0 ? (
+        <div className="flex shrink-0 items-center gap-3 rounded-xl border bg-secondary/40 py-2 pr-2 pl-4 text-[13.5px]/relaxed" role="status">
+          <p className="min-w-0 flex-1 break-words">
+            A saved draft can&apos;t keep its files. Add {post.lostFileNames.length === 1 ? "this one" : "these"} again:{" "}
+            <span className="text-muted-foreground">{post.lostFileNames.join(", ")}</span>
+          </p>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Dismiss the note about files" onClick={post.forgetLostFiles}>
+            <XIcon />
+          </Button>
+        </div>
+      ) : null}
+
+      <Textarea
+        ref={textRef}
+        aria-label="Post text"
+        className={textClassName}
+        placeholder={placeholder}
+        readOnly={post.busy !== null}
+        value={post.body}
+        onChange={(event) => post.setBody(event.target.value)}
+      />
+
+      {post.files.length > 0 ? (
+        <ul className="grid shrink-0 gap-2" aria-label="Selected files">
+          {post.files.map((file, index) => (
+            <li className="flex min-w-0 items-center gap-3 rounded-xl border bg-secondary/40 py-1.5 pr-1.5 pl-3" key={`${file.name}-${file.size}-${index}`}>
+              <FileIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm font-medium" title={file.name}>{file.name}</span>
+                <span className="font-mono text-[11px] text-muted-foreground">{formatBytes(file.size)}</span>
               </span>
-            </div>
+              <Button
+                aria-label={`Remove ${file.name}`}
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={post.busy !== null}
+                onClick={() => post.removeFile(index)}
+              >
+                <XIcon />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
-            {files.length > 0 ? (
-              <div className="grid gap-3" aria-label="Selected files">
-                {files.map((file, index) => (
-                  <div className="flex min-w-0 items-center gap-4 rounded-xl border bg-secondary/40 p-3" key={`${file.name}-${file.size}-${index}`}>
-                    <FileIcon className="shrink-0 text-muted-foreground" />
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="truncate text-sm font-medium">{file.name}</span>
-                      <span className="font-mono text-xs text-muted-foreground">{formatBytes(file.size)}</span>
-                    </span>
-                    <Button
-                      aria-label={`Remove ${file.name}`}
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}
-                    >
-                      <XIcon />
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
+      <div className="shrink-0">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full border-dashed text-muted-foreground group-data-dragging/post:border-foreground group-data-dragging/post:bg-secondary group-data-dragging/post:text-foreground"
+          disabled={post.busy !== null}
+          onClick={() => inputRef.current?.click()}
+        >
+          <PaperclipIcon data-icon="inline-start" className="group-data-dragging/post:hidden" />
+          <UploadCloudIcon data-icon="inline-start" className="hidden group-data-dragging/post:block" />
+          <span className="group-data-dragging/post:hidden">Add files<span className="touch:hidden"> or drop them here</span></span>
+          <span className="hidden group-data-dragging/post:inline">Release to add files</span>
+        </Button>
+        <input
+          ref={inputRef}
+          multiple
+          hidden
+          type="file"
+          onChange={(event) => {
+            post.addFiles(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }}
+        />
+      </div>
+    </>
+  );
+}
 
-            {error ? (
-              <Alert variant="destructive">
-                <AlertTitle>Could not post</AlertTitle>
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            ) : null}
-          </FieldGroup>
+/** A post form that sits in the page, for the first post of a new thread. */
+export function MessageComposer({ post, label, placeholder, submitLabel, onSubmit, canSubmit }: {
+  post: PostDraftState;
+  label: string;
+  placeholder: string;
+  submitLabel: string;
+  onSubmit: () => void;
+  canSubmit?: boolean;
+}) {
+  return (
+    <PostForm post={post} onSubmit={onSubmit}>
+      <Card>
+        <CardHeader className="flex items-center justify-between gap-3 border-b">
+          <CardTitle>{label}</CardTitle>
+          <PostSubmitButton post={post} label={submitLabel} canSubmit={canSubmit} />
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <PostFields post={post} placeholder={placeholder} textClassName="min-h-40 resize-y" />
+          <FieldDescription>Markdown is detected automatically. Attachments keep their selected order.</FieldDescription>
         </CardContent>
       </Card>
-    </form>
+    </PostForm>
   );
 }

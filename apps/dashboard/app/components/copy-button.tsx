@@ -1,20 +1,17 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 export function CopyButton({
   value,
   label = "Copy",
-  size = "icon-sm",
-  icon
+  size = "icon-sm"
 }: {
   value: string;
   label?: string;
   size?: "icon-xs" | "icon-sm" | "icon";
-  /** Shown instead of the copy glyph, for example to tell an ID apart from body text. */
-  icon?: ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -37,7 +34,7 @@ export function CopyButton({
       size={size}
       onClick={handleClick}
     >
-      {copied ? <CheckIcon /> : icon ?? <CopyIcon />}
+      {copied ? <CheckIcon /> : <CopyIcon />}
     </Button>
   );
 }

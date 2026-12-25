@@ -1,24 +1,18 @@
 "use client";
 
 import {
-  AlignLeftIcon,
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronDownIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
-  Code2Icon,
   DownloadIcon,
   EyeIcon,
   FileTextIcon,
-  HashIcon,
   MessageSquareIcon,
-  PlusIcon,
-  ShieldAlertIcon,
-  WandSparklesIcon,
-  XIcon
+  ShieldAlertIcon
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -42,16 +36,17 @@ import { BusyLabel } from "../../components/busy-label";
 import { CopyButton } from "../../components/copy-button";
 import { ThreadLinkMenu } from "../../components/thread-link-menu";
 import { MessageContent } from "./message-content";
-import { MessageComposer } from "../../components/message-composer";
-import { postDashboardMessage } from "../../components/agentbox-write";
+import { MessageMenu } from "./message-menu";
+import { AddPost } from "../../components/add-post";
 import { dropCached, fetchCached, readCache, UnauthorizedError } from "../../components/api-cache";
-import { threadViewPath } from "../../components/api-paths";
+import { loginPathForCurrentPage, threadViewPath } from "../../components/api-paths";
 import { useThreadTitle } from "../../components/use-thread-title";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
 import { markThreadShown, updateReaderState, type ReaderState } from "../../components/reader-state";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
+import { usePanelSession } from "../../components/panel-session";
 import { MonoValue, PanelEyebrow, PanelMain } from "../../components/panel-shell";
 
 const THREAD_POLL_INTERVAL_MS = 60_000;
@@ -148,19 +143,57 @@ function isMarkdownAsset(asset: Asset) {
 
 type ThreadViewResponse = { thread: Thread };
 
-function initiallyExpanded(thread: Thread | null | undefined) {
-  return new Set(thread?.messages.length === 1 ? [thread.messages[0].id] : []);
+/** A post to bring to the top of the screen once it is there. */
+type ScrollTarget = { messageId: string; focus: boolean };
+
+/**
+ * Scrolls a post to the top, and keeps it there for a moment while the page
+ * settles. Safari doesn't adjust the scroll position when something above
+ * changes height, such as a title whose font has just loaded.
+ */
+function scrollToPost(article: HTMLElement) {
+  const align = () => article.scrollIntoView({ block: "start" });
+  const observer = new ResizeObserver(align);
+  const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+  function stop() {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    for (const input of inputs) window.removeEventListener(input, stop, true);
+  }
+  const timer = window.setTimeout(stop, 2_000);
+  for (const input of inputs) window.addEventListener(input, stop, { capture: true, passive: true });
+  align();
+  observer.observe(document.body);
+  return stop;
+}
+
+function initiallyExpanded(thread: Thread | null | undefined, linkedMessageId: string | null) {
+  const expanded = new Set(linkedMessageId ? [linkedMessageId] : []);
+  if (thread?.messages.length === 1) expanded.add(thread.messages[0].id);
+  return expanded;
 }
 
 export function ThreadView({ threadId }: { threadId: string }) {
   const router = useRouter();
+  const { loading: sessionLoading } = usePanelSession();
+  // A link to one post opens the thread there, with that post expanded.
+  const linkedMessageId = useSearchParams().get("message");
   const [thread, setThread] = useState<Thread | null>(() => readCache<ThreadViewResponse>(threadViewPath(threadId))?.thread ?? null);
   const [loading, setLoading] = useState(() => thread === null);
   const [error, setError] = useState<string | null>(null);
-  const [showReplyComposer, setShowReplyComposer] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread));
+  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread, linkedMessageId));
+  const [scrollTarget, setScrollTarget] = useState<ScrollTarget | null>(() => linkedMessageId ? { messageId: linkedMessageId, focus: true } : null);
+  const [openedLink, setOpenedLink] = useState(linkedMessageId);
+  if (linkedMessageId !== openedLink) {
+    // Another link was followed while this thread was already open.
+    setOpenedLink(linkedMessageId);
+    if (linkedMessageId) {
+      setScrollTarget({ messageId: linkedMessageId, focus: true });
+      setExpandedMessages((current) => new Set(current).add(linkedMessageId));
+    }
+  }
   const [rawMessageOverrides, setRawMessageOverrides] = useState<Record<string, boolean>>({});
   const [assetResolutions, setAssetResolutions] = useState<Record<string, AssetResolution>>({});
   const [assetBusy, setAssetBusy] = useState<string | null>(null);
@@ -185,7 +218,6 @@ export function ThreadView({ threadId }: { threadId: string }) {
 
   const loadThread = useCallback(async function loadThread(options: { quiet?: boolean; signal?: AbortSignal } = {}) {
     const url = threadViewPath(threadId);
-    const loginPath = `/login?next=/threads/${encodeURIComponent(threadId)}`;
 
     function apply(nextThread: Thread, quiet: boolean) {
       const previousIDs = new Set(currentThread.current?.messages.map((message) => message.id) ?? []);
@@ -225,7 +257,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
       apply(data.thread, options.quiet || Boolean(cached));
     } catch (err) {
       if (err instanceof UnauthorizedError) {
-        router.replace(loginPath);
+        router.replace(loginPathForCurrentPage());
         return;
       }
       if (!options.signal?.aborted && !options.quiet && !cached) {
@@ -259,7 +291,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           cache: "no-store", signal: controller.signal
         });
         if (response.status === 401) {
-          router.replace(`/login?next=/threads/${encodeURIComponent(threadId)}`);
+          router.replace(loginPathForCurrentPage());
           return;
         }
         if (!response.ok) return;
@@ -370,11 +402,29 @@ export function ThreadView({ threadId }: { threadId: string }) {
     }
   }
 
-  async function postReply(body: string, files: File[]) {
-    await postDashboardMessage(threadId, body, files);
-    await loadThread({ quiet: true });
-    setShowReplyComposer(false);
-  }
+  // Bring the linked or just added post to the top. If it isn't in the thread as
+  // loaded, look for newer posts. The second look is for a refresh that was already
+  // under way when the post was added. After that, leave the page alone.
+  const settledTarget = useRef<ScrollTarget | null>(null);
+  const stopScrolling = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopScrolling.current?.(), []);
+  const lookedFor = useRef<{ target: ScrollTarget; times: number } | null>(null);
+  useEffect(() => {
+    if (!scrollTarget || !messagesShown || settledTarget.current === scrollTarget) return;
+    if (!thread?.messages.some((message) => message.id === scrollTarget.messageId)) {
+      const times = lookedFor.current?.target === scrollTarget ? lookedFor.current.times : 0;
+      if (times >= 2) return;
+      lookedFor.current = { target: scrollTarget, times: times + 1 };
+      void loadThread({ quiet: true });
+      return;
+    }
+    const article = document.getElementById(scrollTarget.messageId);
+    if (!article) return;
+    settledTarget.current = scrollTarget;
+    stopScrolling.current?.();
+    stopScrolling.current = scrollToPost(article);
+    if (scrollTarget.focus) article.focus({ preventScroll: true });
+  }, [loadThread, messagesShown, scrollTarget, thread]);
 
   const assetCount = useMemo(
     () => thread?.messages.reduce((total, message) => total + message.assets.length, 0) ?? 0,
@@ -544,7 +594,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const messageCount = thread?.messages.length ?? 0;
 
   return (
-      <PanelMain className="gap-6 sm:gap-8">
+    <>
+      <PanelMain className="gap-6 pb-10 sm:gap-8 sm:pb-14">
         <header className="panel-enter flex min-w-0 flex-col gap-4 border-b pb-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
           <div className="flex min-w-0 flex-col gap-2.5">
             <PanelEyebrow>
@@ -571,6 +622,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 type="button"
                 size="icon-sm"
                 variant="ghost"
+                className="-ml-3 sm:ml-0"
                 onClick={toggleAllMessages}
                 aria-label={allExpanded ? "Collapse all messages" : "Expand all messages"}
                 title={allExpanded ? "Collapse all messages" : "Expand all messages"}
@@ -586,26 +638,13 @@ export function ThreadView({ threadId }: { threadId: string }) {
             {thread ? <ThreadVisibilityControl threadId={thread.id} /> : null}
             {thread ? <ThreadLinkMenu threadId={thread.id} /> : null}
             {thread ? (
-              <Button type="button" size="sm" variant="outline" disabled={archiving} onClick={() => void toggleArchived()}>
+              <Button type="button" size="sm" variant="outline" disabled={archiving} title={thread.reader?.archived ? "Unarchive" : "Archive"} onClick={() => void toggleArchived()}>
                 {thread.reader?.archived ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
-                {thread.reader?.archived ? "Unarchive" : "Archive"}
+                <span className="sr-only sm:not-sr-only">{thread.reader?.archived ? "Unarchive" : "Archive"}</span>
               </Button>
             ) : null}
-            <Button type="button" onClick={() => setShowReplyComposer((value) => !value)} aria-expanded={showReplyComposer}>
-              {showReplyComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
-              {showReplyComposer ? "Close" : "Reply"}
-            </Button>
           </div>
         </header>
-
-        {showReplyComposer ? (
-          <MessageComposer
-            label="Reply"
-            placeholder="Post a message. Markdown is detected automatically."
-            submitLabel="Post message"
-            onSubmit={postReply}
-          />
-        ) : null}
 
         {error ? (
           <Alert variant="destructive">
@@ -636,7 +675,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
               <EmptyHeader>
                 <EmptyMedia variant="icon"><MessageSquareIcon /></EmptyMedia>
                 <EmptyTitle>No messages yet</EmptyTitle>
-                <EmptyDescription>Post the first reply to begin the thread.</EmptyDescription>
+                <EmptyDescription>Add the first post to begin the thread.</EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : null}
@@ -655,8 +694,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
                 onOpenChange={() => toggleMessage(message.id)}
                 key={message.id}
                 render={<article />}
+                id={message.id}
+                tabIndex={-1}
                 className={cn(
-                  "relative min-w-0",
+                  "relative min-w-0 scroll-mt-[calc(76px+env(safe-area-inset-top))] outline-none sm:scroll-mt-[calc(88px+env(safe-area-inset-top))]",
                   !single && [
                     "pb-8 pl-6 sm:pb-12 sm:pl-8",
                     "before:absolute before:top-[18px] before:-bottom-[14px] before:left-[3px] before:w-px before:bg-line-strong last:pb-0 last:before:hidden",
@@ -665,13 +706,18 @@ export function ThreadView({ threadId }: { threadId: string }) {
                   ]
                 )}
               >
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-x-2">
                     <CollapsibleTrigger
-                      render={<button type="button" className="group/trigger -ml-2 flex min-w-0 basis-full items-center gap-2.5 rounded-full py-1.5 pr-2 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:basis-auto" />}
+                      render={<button type="button" className="group/trigger -ml-2 flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1.5 pr-2 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-initial sm:rounded-full touch:min-h-11" />}
                     >
-                      <strong className="min-w-0 truncate text-[14.5px] font-[560]">
-                        {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
-                      </strong>
+                      <span className="flex min-w-0 flex-col">
+                        <strong className="min-w-0 truncate text-[14.5px] font-[560]">
+                          {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
+                        </strong>
+                        <time className="font-mono text-[11px] tracking-[0.02em] text-muted-foreground sm:hidden" dateTime={message.created_at}>
+                          {formatCompactDate(message.created_at)}
+                        </time>
+                      </span>
                       {!single ? <span className="font-mono text-[11px] tracking-[0.02em] text-faint">{String(index + 1).padStart(2, "0")}</span> : null}
                       {hasBody ? (
                         <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
@@ -680,42 +726,23 @@ export function ThreadView({ threadId }: { threadId: string }) {
                       ) : null}
                       <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint transition-transform group-hover/trigger:text-foreground", isExpanded && "rotate-180")} />
                     </CollapsibleTrigger>
-                    <div className="-ml-1.5 flex min-w-0 items-center gap-0.5 sm:ml-auto" role="group" aria-label={`Message ${index + 1} actions`}>
-                      <time className="mr-1.5 shrink-0 font-mono text-[11px] tracking-[0.02em] text-muted-foreground" dateTime={message.created_at} title={formatDate(message.created_at)}>
+                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                      <time className="hidden font-mono text-[11px] tracking-[0.02em] text-muted-foreground sm:inline" dateTime={message.created_at} title={formatDate(message.created_at)}>
                         {formatCompactDate(message.created_at)}
                       </time>
-                      <CopyButton value={message.id} label="Copy message ID" size="icon-xs" icon={<HashIcon />} />
-                      {hasBody ? <CopyButton value={message.body} label="Copy message" size="icon-xs" /> : null}
-                      {hasBody && isPlain ? (
-                        <Button
-                          size="icon-xs"
-                          variant={forceMarkdown ? "secondary" : "ghost"}
-                          type="button"
-                          aria-label={forceMarkdown ? "Show original plain text" : "Attempt Markdown rendering"}
-                          title={forceMarkdown ? "Show original plain text" : "Attempt Markdown rendering"}
-                          aria-pressed={forceMarkdown}
-                          onClick={() => toggleMarkdownForMessage(message.id, !forceMarkdown)}
-                        >
-                          {forceMarkdown ? <AlignLeftIcon aria-hidden="true" /> : <WandSparklesIcon aria-hidden="true" />}
-                        </Button>
-                      ) : null}
-                      {hasBody && canRenderMarkdown ? (
-                        <Button
-                          size="icon-xs"
-                          variant={showRaw ? "secondary" : "ghost"}
-                          type="button"
-                          aria-label={showRaw ? "Show rendered Markdown" : "Show raw Markdown"}
-                          title={showRaw ? "Show rendered Markdown" : "Show raw Markdown"}
-                          aria-pressed={showRaw}
-                          onClick={() => setRawMessageOverrides((current) => ({ ...current, [message.id]: !showRaw }))}
-                        >
-                          {showRaw ? <EyeIcon aria-hidden="true" /> : <Code2Icon aria-hidden="true" />}
-                        </Button>
-                      ) : null}
+                      <MessageMenu
+                        position={index + 1}
+                        messageId={message.id}
+                        body={message.body}
+                        asMarkdown={hasBody && isPlain ? forceMarkdown : undefined}
+                        onAsMarkdownChange={(enabled) => toggleMarkdownForMessage(message.id, enabled)}
+                        showRaw={hasBody && canRenderMarkdown ? showRaw : undefined}
+                        onShowRawChange={(enabled) => setRawMessageOverrides((current) => ({ ...current, [message.id]: enabled }))}
+                      />
                     </div>
                   </div>
                   {!isExpanded ? (
-                    <CollapsibleTrigger render={<button type="button" className="mt-0.5 block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring" />}>
+                    <CollapsibleTrigger render={<button type="button" className="mt-0.5 block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11" />}>
                       <span className="line-clamp-2 min-w-0 text-[14.5px]/relaxed break-words text-muted-foreground transition-colors hover:text-foreground">
                         {hasBody ? getMessagePreview(message.body) : message.assets.map((asset) => asset.file_name).join(", ")}
                       </span>
@@ -768,6 +795,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
           }) : null}
         </section>
       </PanelMain>
+      {thread && !sessionLoading ? (
+        <AddPost key={threadId} threadId={threadId} onPosted={(messageId) => setScrollTarget({ messageId, focus: false })} />
+      ) : null}
+    </>
   );
 }
 
@@ -827,14 +858,14 @@ function AttachmentItem({
               <Button size="sm" variant={markdownOpen ? "secondary" : "ghost"} disabled={previewBusy} onClick={onToggleMarkdown} aria-pressed={markdownOpen}>
                 <BusyLabel busy={previewBusy}>
                   <EyeIcon data-icon="inline-start" />
-                  <span className="hidden sm:inline">{markdownOpen ? "Hide" : markdownError ? "Retry" : "Preview"}</span>
+                  <span className="sr-only sm:not-sr-only">{markdownOpen ? "Hide" : markdownError ? "Retry" : "Preview"}</span>
                 </BusyLabel>
               </Button>
             ) : asset.preview_path && !resolution?.preview_url && (!image || resolution?.preview_failed) ? (
               <Button size="sm" variant="ghost" disabled={previewBusy} onClick={onPreview}>
                 <BusyLabel busy={previewBusy}>
                   <EyeIcon data-icon="inline-start" />
-                  <span className="hidden sm:inline">{resolution?.preview_failed ? "Retry" : "Preview"}</span>
+                  <span className="sr-only sm:not-sr-only">{resolution?.preview_failed ? "Retry" : "Preview"}</span>
                 </BusyLabel>
               </Button>
             ) : null}

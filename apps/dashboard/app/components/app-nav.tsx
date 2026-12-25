@@ -35,6 +35,7 @@ import { usePanelSession } from "./panel-session";
 import { clearShownThreads } from "./reader-state";
 import { signOutSession, type AuthContext } from "./session";
 import { ThemeSwitcher } from "./theme-switcher";
+import { clearDrafts } from "./use-post-draft";
 
 type NavLink = {
   href: string;
@@ -84,6 +85,7 @@ export function AppNav() {
       await signOutSession();
       clearCache();
       clearShownThreads();
+      clearDrafts();
       clear();
       window.location.href = "/login";
     } catch {
@@ -92,9 +94,9 @@ export function AppNav() {
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-background/88 backdrop-blur-xl backdrop-saturate-150">
+    <header className="sticky top-0 z-40 bg-background/88 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
       <div className={cn(panelContainer, "flex h-[60px] items-center gap-4 sm:h-[68px]")}>
-        <Link className="inline-flex flex-none items-center gap-2.5 text-base font-[560] tracking-[-0.02em] whitespace-nowrap" href="/threads" aria-label="Agentbox inbox">
+        <Link className="inline-flex min-h-11 flex-none items-center gap-2.5 text-base font-[560] tracking-[-0.02em] whitespace-nowrap" href="/threads" aria-label="Agentbox inbox">
           <AgentboxLogo className="block size-[26px] flex-none" />
           <span>Agentbox</span>
         </Link>
