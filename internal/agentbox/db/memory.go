@@ -48,8 +48,12 @@ type MemoryRepository struct {
 	ThreadTeamShares         []types.ThreadTeamShare
 	ThreadPublicLinks        []types.ThreadPublicLink
 	ThreadDisplayPreferences map[string]types.ThreadDisplayPreference
-	Onboarding               []types.OnboardingState
-	RaycastSetupURLs         map[string]string
+	// UnreadSince overrides, by user ID, the time from which messages count as
+	// unread. Without an entry it is the time the user was created.
+	UnreadSince      map[string]string
+	readerStates     map[string]memoryReaderState
+	Onboarding       []types.OnboardingState
+	RaycastSetupURLs map[string]string
 }
 
 type memoryOwnerSetupToken struct {

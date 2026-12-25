@@ -35,8 +35,9 @@ func scanThreadWithVisibilityPosition(row threadScanner) (types.Thread, time.Tim
 	var sharedTeamsJSON []byte
 	var matchedTeamsJSON []byte
 	var isPublic bool
+	var readerJSON []byte
 	dest := threadScanDest(&thread, &createdAt, &updatedAt)
-	dest = append(dest, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic)
+	dest = append(dest, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON)
 	if err := row.Scan(dest...); err != nil {
 		return types.Thread{}, time.Time{}, err
 	}
@@ -47,6 +48,10 @@ func scanThreadWithVisibilityPosition(row threadScanner) (types.Thread, time.Tim
 		return types.Thread{}, time.Time{}, err
 	}
 	thread.VisibilitySummary = visibility
+	thread.Reader, err = decodeReaderState(readerJSON)
+	if err != nil {
+		return types.Thread{}, time.Time{}, err
+	}
 	return thread, updatedAt, nil
 }
 
@@ -60,8 +65,9 @@ func scanThreadSummaryWithVisibilityPosition(row threadScanner) (types.Thread, t
 	var sharedTeamsJSON []byte
 	var matchedTeamsJSON []byte
 	var isPublic bool
+	var readerJSON []byte
 	dest := threadScanDest(&thread, &createdAt, &updatedAt)
-	dest = append(dest, &messageCount, &lastMessageBody, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic)
+	dest = append(dest, &messageCount, &lastMessageBody, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON)
 	if err := row.Scan(dest...); err != nil {
 		return types.Thread{}, time.Time{}, err
 	}
@@ -75,6 +81,10 @@ func scanThreadSummaryWithVisibilityPosition(row threadScanner) (types.Thread, t
 		return types.Thread{}, time.Time{}, err
 	}
 	thread.VisibilitySummary = visibility
+	thread.Reader, err = decodeReaderState(readerJSON)
+	if err != nil {
+		return types.Thread{}, time.Time{}, err
+	}
 	return thread, updatedAt, nil
 }
 
@@ -128,6 +138,7 @@ func newPrivateThreadVisibilitySummary() types.ThreadVisibilitySummary {
 func scanMessage(row threadScanner, assets []types.Asset) (types.Message, error) {
 	var createdAt time.Time
 	var bodyContentType *string
+	var postedVia *string
 	var message types.Message
 	err := row.Scan(
 		&message.ID,
@@ -140,7 +151,9 @@ func scanMessage(row threadScanner, assets []types.Asset) (types.Message, error)
 		&message.CreatedByKeyID,
 		&message.CreatedByUserDisplayName,
 		&message.CreatedByActorName,
+		&postedVia,
 	)
+	message.PostedVia = types.PostedVia(valueOrEmpty(postedVia))
 	message.BodyContentType = bodyContentType
 	message.CreatedAt = isoMillis(createdAt)
 	if assets == nil {

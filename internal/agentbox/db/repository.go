@@ -223,6 +223,10 @@ func threadFilterPredicate(filterPlaceholder string, teamPlaceholder string) str
       where public_filter.thread_id = t.id and public_filter.revoked_at is null
     )
   )
+  or (
+    ` + filterPlaceholder + ` = 'archived'
+    and ` + threadArchivedPredicate + `
+  )
 )`
 }
 

@@ -115,6 +115,10 @@ func (s *Server) threadSubroutes(w http.ResponseWriter, r *http.Request) {
 		s.threadDisplayPreference(w, r, threadID)
 		return
 	}
+	if tail == "reader-state" {
+		s.threadReaderState(w, r, threadID)
+		return
+	}
 	if tail == "activity" {
 		s.threadActivity(w, r, threadID)
 		return

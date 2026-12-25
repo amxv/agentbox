@@ -282,6 +282,10 @@ func (m *MemoryRepository) ListThreadsPage(_ context.Context, userID string, par
 			continue
 		}
 		thread.VisibilitySummary = m.threadVisibilitySummary(thread, userID)
+		thread.Reader = m.readerState(userID, thread.ID)
+		if thread.Reader.Archived != (params.Filter == types.ThreadFilterArchived) {
+			continue
+		}
 		if matchesThreadFilter(thread.VisibilitySummary, params.Filter, params.TeamRef) {
 			if !threadAfterPageCursor(thread, params.Cursor) {
 				continue
@@ -364,6 +368,10 @@ func (m *MemoryRepository) SearchThreadsPage(_ context.Context, userID string, p
 		if !matchesThreadFilter(visibilitySummary, params.Filter, params.TeamRef) {
 			continue
 		}
+		reader := m.readerState(userID, thread.ID)
+		if params.Filter == types.ThreadFilterArchived && !reader.Archived {
+			continue
+		}
 		if params.CreatedBy != nil && *params.CreatedBy != "" && thread.CreatedBy != *params.CreatedBy {
 			continue
 		}
@@ -409,6 +417,7 @@ func (m *MemoryRepository) SearchThreadsPage(_ context.Context, userID string, p
 			LastMessagePreview:       previewText(lastBody, 180),
 			MatchedSnippets:          matchedSnippets(params.Query, thread.Title, matchedBody),
 			VisibilitySummary:        visibilitySummary,
+			Reader:                   reader,
 		})
 		if len(results) > params.Limit {
 			break
@@ -639,6 +648,7 @@ func (m *MemoryRepository) CreateThreadWithMessage(_ context.Context, userID str
 		CreatedByUserDisplayName: optionalString(auth.UserDisplayName),
 		CreatedByActorName:       optionalString(auth.ActorName),
 		Position:                 1,
+		PostedVia:                auth.PostedVia(),
 	}
 	m.Threads = append(m.Threads, thread)
 	m.Messages = append(m.Messages, message)
@@ -671,6 +681,7 @@ func (m *MemoryRepository) GetThread(_ context.Context, userID string, threadID 
 			return messagePositionLess(messages[i], messages[j])
 		})
 		thread.VisibilitySummary = m.threadVisibilitySummary(thread, userID)
+		thread.Reader = m.readerState(userID, thread.ID)
 		return &types.ThreadWithMessages{Thread: thread, Messages: messages, Visibility: m.threadVisibility(thread)}, nil
 	}
 	return nil, nil
@@ -740,7 +751,7 @@ func (m *MemoryRepository) threadVisibilitySummary(thread types.Thread, userID s
 
 func matchesThreadFilter(summary types.ThreadVisibilitySummary, filter string, teamRef string) bool {
 	switch filter {
-	case "", types.ThreadFilterAll:
+	case "", types.ThreadFilterAll, types.ThreadFilterArchived:
 		return true
 	case types.ThreadFilterPrivate:
 		return summary.Private

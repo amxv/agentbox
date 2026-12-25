@@ -339,6 +339,7 @@ func (m *MemoryRepository) postMessageUnchecked(_ context.Context, userID string
 		CreatedByKeyID:           optionalString(auth.KeyID),
 		CreatedByUserDisplayName: optionalString(auth.UserDisplayName),
 		CreatedByActorName:       optionalString(auth.ActorName),
+		PostedVia:                auth.PostedVia(),
 	}
 	for _, existing := range m.Messages {
 		if existing.ThreadID == threadID && existing.Position >= message.Position {

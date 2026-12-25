@@ -2,6 +2,8 @@
 
 import {
   AlignLeftIcon,
+  ArchiveIcon,
+  ArchiveRestoreIcon,
   ChevronDownIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
@@ -42,11 +44,12 @@ import { ThreadLinkMenu } from "../../components/thread-link-menu";
 import { MessageContent } from "./message-content";
 import { MessageComposer } from "../../components/message-composer";
 import { postDashboardMessage } from "../../components/agentbox-write";
-import { fetchCached, readCache, UnauthorizedError } from "../../components/api-cache";
+import { dropCached, fetchCached, readCache, UnauthorizedError } from "../../components/api-cache";
 import { threadViewPath } from "../../components/api-paths";
 import { useThreadTitle } from "../../components/use-thread-title";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
+import { markThreadShown, updateReaderState, type ReaderState } from "../../components/reader-state";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
 import { MonoValue, PanelEyebrow, PanelMain } from "../../components/panel-shell";
@@ -95,6 +98,7 @@ type Thread = {
   created_by: string;
   created_by_user_display_name?: string;
   created_by_actor_name?: string;
+  reader?: ReaderState;
   messages: Message[];
 };
 
@@ -154,6 +158,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const [loading, setLoading] = useState(() => thread === null);
   const [error, setError] = useState<string | null>(null);
   const [showReplyComposer, setShowReplyComposer] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
   const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread));
   const [rawMessageOverrides, setRawMessageOverrides] = useState<Record<string, boolean>>({});
   const [assetResolutions, setAssetResolutions] = useState<Record<string, AssetResolution>>({});
@@ -329,6 +335,40 @@ export function ThreadView({ threadId }: { threadId: string }) {
     }
 
   }, [thread]);
+
+  // Opening a thread marks it read, up to the last message on screen. A tab in
+  // the background has not shown anything yet.
+  const messagesShown = !loading && markdownPreview.ready && !error;
+  useEffect(() => {
+    if (!thread || !messagesShown) return;
+    const { id, messages, reader } = thread;
+    if (messages.length <= (reader?.last_read_position ?? 0)) return;
+    function markShown() {
+      if (!document.hidden) markThreadShown(id, messages.length);
+    }
+    markShown();
+    document.addEventListener("visibilitychange", markShown);
+    return () => document.removeEventListener("visibilitychange", markShown);
+  }, [messagesShown, thread]);
+
+  async function toggleArchived() {
+    if (!thread || archiving) return;
+    setArchiving(true);
+    setArchiveError(null);
+    try {
+      // Archiving covers only what is on screen, so a post that arrived in the
+      // meantime keeps the thread on the board and shows up in the reload.
+      await updateReaderState(thread.id, thread.reader?.archived
+        ? { archived: false }
+        : { archived: true, read_through: thread.messages.length });
+      dropCached("/api/threads?");
+      await loadThread({ quiet: true });
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setArchiving(false);
+    }
+  }
 
   async function postReply(body: string, files: File[]) {
     await postDashboardMessage(threadId, body, files);
@@ -545,6 +585,12 @@ export function ThreadView({ threadId }: { threadId: string }) {
             />
             {thread ? <ThreadVisibilityControl threadId={thread.id} /> : null}
             {thread ? <ThreadLinkMenu threadId={thread.id} /> : null}
+            {thread ? (
+              <Button type="button" size="sm" variant="outline" disabled={archiving} onClick={() => void toggleArchived()}>
+                {thread.reader?.archived ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
+                {thread.reader?.archived ? "Unarchive" : "Archive"}
+              </Button>
+            ) : null}
             <Button type="button" onClick={() => setShowReplyComposer((value) => !value)} aria-expanded={showReplyComposer}>
               {showReplyComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
               {showReplyComposer ? "Close" : "Reply"}
@@ -566,6 +612,13 @@ export function ThreadView({ threadId }: { threadId: string }) {
             <ShieldAlertIcon />
             <AlertTitle>Could not load thread</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        {archiveError ? (
+          <Alert variant="destructive" role="status">
+            <ShieldAlertIcon />
+            <AlertTitle>Could not change the archive</AlertTitle>
+            <AlertDescription>{archiveError}</AlertDescription>
           </Alert>
         ) : null}
         {markdownPreview.error ? (

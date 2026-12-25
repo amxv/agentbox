@@ -40,6 +40,8 @@ type Repository interface {
 	GetThread(ctx context.Context, userID string, threadID string) (*types.ThreadWithMessages, error)
 	GetThreadActivity(ctx context.Context, userID string, threadID string) (string, error)
 	GetThreadDisplayPreference(ctx context.Context, userID string, threadID string) (types.ThreadDisplayPreference, error)
+	UpdateReaderState(ctx context.Context, userID string, threadID string, change types.ReaderStateChange) (types.ReaderState, error)
+	MarkAllThreadsRead(ctx context.Context, userID string) error
 	SaveThreadDisplayPreference(ctx context.Context, userID string, threadID string, preference types.ThreadDisplayPreference) error
 	GetMessage(ctx context.Context, userID string, messageID string) (*types.Message, error)
 	ListOwnerContentThreads(ctx context.Context, ownerUserID string, params types.OwnerContentListParams) ([]types.OwnerContentThreadSummary, error)

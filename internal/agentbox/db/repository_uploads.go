@@ -566,12 +566,12 @@ where thread_id = $1
 	message, err := scanMessage(tx.QueryRow(ctx, `
 insert into messages (
   id, thread_id, position, author, body, body_content_type, created_by_user_id, created_by_key_id,
-  created_by_user_display_name, created_by_actor_name
+  created_by_user_display_name, created_by_actor_name, posted_via
 )
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 returning id, thread_id, author, body, body_content_type, created_at,
-          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name
-`, messageID, threadID, nextPosition, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName)), nil)
+          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via
+`, messageID, threadID, nextPosition, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), auth.PostedVia()), nil)
 	if err != nil {
 		return types.Message{}, err
 	}
