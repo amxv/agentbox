@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, GlobeIcon, LockIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, GlobeIcon, LockIcon, PlusIcon, SearchIcon, Share2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -17,26 +17,30 @@ import {
 } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { openComposerOn } from "../components/add-post";
 import { MessageComposer } from "../components/message-composer";
 import { fetchCached, fetchOrSaved, prefetchCached, readCache, UnauthorizedError } from "../components/api-cache";
 import { apiFetch, NoAnswerError } from "../components/api-fetch";
-import { threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
+import { loginPathForCurrentPage, threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
 import { attributionLabel } from "../components/attribution";
 import { usePanelSession } from "../components/panel-session";
 import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } from "../components/reader-state";
 import { NeedsConnection, SavedCopyNotice } from "../components/saved-copy-notice";
 import { saveNewestThreads } from "../components/save-newest";
+import { isShareWaiting, receiveShares } from "../components/shares";
 import { ThreadSourceIcon, NamedIcon } from "../components/thread-source-icon";
 import { useOffline } from "../components/use-offline";
 import { usePostDraft } from "../components/use-post-draft";
 import { BOARD_PATH, TEAMS_PATH } from "@/lib/offline-store";
-import { NEW_THREAD_SLOT } from "@/lib/post-draft";
+import { SHARE_PARAM } from "@/lib/pending-shares";
+import { NEW_THREAD_SLOT, SHARED_SLOT } from "@/lib/post-draft";
 import { previewLine } from "@/lib/preview-line";
 import { shortRelativeTime } from "@/lib/relative-time";
 import { threadSource } from "@/lib/thread-source";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../components/busy-label";
 import { MonoValue, PanelMain } from "../components/panel-shell";
+import { ThreadPicker } from "./thread-picker";
 
 type Thread = {
   id: string;
@@ -145,14 +149,17 @@ function useNow() {
 
 export function BoardView() {
   const router = useRouter();
-  const { loading: sessionLoading } = usePanelSession();
+  const { auth, loading: sessionLoading } = usePanelSession();
+  const userId = auth?.user_id;
   const [threads, setThreads] = useState<Thread[]>(() => readCache<ThreadListResponse>(BOARD_PATH)?.threads ?? []);
   const [threadPage, setThreadPage] = useState<ThreadPageInfo>(() => readCache<ThreadListResponse>(BOARD_PATH)?.page ?? initialThreadPage);
   const [teams, setTeams] = useState<Team[]>(() => readCache<TeamsResponse>(TEAMS_PATH)?.teams ?? []);
   const [activeFilter, setActiveFilter] = useState<BoardFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
-  const [showCreateComposer, setShowCreateComposer] = useState(false);
+  const [composer, setComposer] = useState<"new" | "shared" | null>(null);
+  const [shareWaiting, setShareWaiting] = useState(false);
+  const [shareFailed, setShareFailed] = useState(false);
   const [loading, setLoading] = useState(() => readCache<ThreadListResponse>(BOARD_PATH) === undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,6 +177,25 @@ export function BoardView() {
   const latestCheckInFlight = useRef<Promise<void> | null>(null);
   const inactiveSince = useRef<number | null>(null);
   const lastAutoRefreshAt = useRef(0);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    async function pickUpShares(person: string) {
+      // Says that a share brought the person here, and whether it could be kept.
+      const result = new URLSearchParams(window.location.search).get(SHARE_PARAM);
+      const waiting = await receiveShares(person).catch(() => null);
+      if (!active) return;
+      setShareWaiting(waiting ?? false);
+      if (waiting && result === "received") setComposer("shared");
+      if (waiting === null || result === "failed") {
+        setShareFailed(true);
+        forgetShareInAddress();
+      }
+    }
+    void pickUpShares(userId);
+    return () => { active = false; };
+  }, [userId]);
 
   const loadThreads = useCallback(async function loadThreads(signal: AbortSignal, generation: number) {
     const url = threadsPath(activeFilter, submittedQuery);
@@ -201,7 +227,7 @@ export function BoardView() {
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       if (err instanceof UnauthorizedError) {
-        router.replace("/login?next=/threads");
+        router.replace(loginPathForCurrentPage());
         return;
       }
       if (generation !== requestGeneration.current) return;
@@ -248,7 +274,7 @@ export function BoardView() {
         setNeedsConnection(false);
         if (url === BOARD_PATH) void saveNewestThreads(data.threads ?? []);
       } catch (err) {
-        if (err instanceof UnauthorizedError) router.replace("/login?next=/threads");
+        if (err instanceof UnauthorizedError) router.replace(loginPathForCurrentPage());
         // Other failures are best-effort: keep the last good list visible.
       } finally {
         refreshInFlight.current = null;
@@ -270,7 +296,7 @@ export function BoardView() {
       try {
         const response = await apiFetch(`/api/threads?${query.toString()}`, { cache: "no-store" });
         if (response.status === 401) {
-          router.replace("/login?next=/threads");
+          router.replace(loginPathForCurrentPage());
           return;
         }
         const data = await response.json();
@@ -400,6 +426,12 @@ export function BoardView() {
     setSearch(searchQuery);
   }
 
+  function closeComposer() {
+    setComposer(null);
+    setShareWaiting(userId !== undefined && isShareWaiting(userId));
+    forgetShareInAddress();
+  }
+
   async function markAllRead() {
     if (markingRead) return;
     setMarkingRead(true);
@@ -410,7 +442,7 @@ export function BoardView() {
       // The button is about to go, and the focus with it.
       headingRef.current?.focus({ preventScroll: true });
     } catch (err) {
-      if (err instanceof UnauthorizedError) router.replace("/login?next=/threads");
+      if (err instanceof UnauthorizedError) router.replace(loginPathForCurrentPage());
       else setMarkReadResult({ error: err instanceof Error ? err.message : String(err) });
     } finally {
       setMarkingRead(false);
@@ -440,13 +472,13 @@ export function BoardView() {
               </Button>
             ) : null}
             <Button
-              variant={showCreateComposer ? "outline" : "default"}
+              variant={composer ? "outline" : "default"}
               type="button"
-              aria-expanded={showCreateComposer}
-              onClick={() => setShowCreateComposer((value) => !value)}
+              aria-expanded={composer !== null}
+              onClick={() => { if (composer) closeComposer(); else setComposer("new"); }}
             >
-              {showCreateComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
-              {showCreateComposer ? "Close" : <span>New<span className="sr-only sm:not-sr-only"> thread</span></span>}
+              {composer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
+              {composer ? "Close" : <span>New<span className="sr-only sm:not-sr-only"> thread</span></span>}
             </Button>
           </div>
         </div>
@@ -533,7 +565,24 @@ export function BoardView() {
 
       {savedAt !== undefined ? <SavedCopyNotice savedAt={savedAt} /> : null}
 
-      {showCreateComposer && !sessionLoading ? <NewThread /> : null}
+      {shareFailed ? (
+        <Alert variant="destructive">
+          <AlertTitle>That share didn&apos;t arrive</AlertTitle>
+          <AlertDescription>
+            Nothing was saved or posted. Share it again from the other app, or start a new thread here and add it yourself.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {shareWaiting && composer !== "shared" ? (
+        <div className="flex items-center gap-2.5 rounded-xl border bg-secondary/40 py-1.5 pr-1.5 pl-3.5 text-[13.5px] leading-5" role="status">
+          <Share2Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">Something you shared isn&apos;t posted yet.</span>
+          <Button variant="outline" size="sm" type="button" onClick={() => setComposer("shared")}>Open</Button>
+        </div>
+      ) : null}
+
+      {composer && !sessionLoading ? <NewThread key={composer} shared={composer === "shared"} onDiscarded={closeComposer} /> : null}
 
       <section className="grid grid-cols-1" aria-label="Agentbox threads">
         {loading ? <ThreadListSkeleton /> : null}
@@ -654,9 +703,16 @@ function Dot() {
   return <span className="shrink-0" aria-hidden="true">·</span>;
 }
 
-function NewThread() {
+/** Without it, going back or reloading doesn't bring the share up again. */
+function forgetShareInAddress() {
+  if (new URLSearchParams(window.location.search).has(SHARE_PARAM)) window.history.replaceState(null, "", window.location.pathname);
+}
+
+/** A new thread with its first post, written here or `shared` from another app. */
+function NewThread({ shared, onDiscarded }: { shared: boolean; onDiscarded: () => void }) {
   const router = useRouter();
-  const post = usePostDraft(NEW_THREAD_SLOT);
+  const post = usePostDraft(shared ? SHARED_SLOT : NEW_THREAD_SLOT);
+  const [picking, setPicking] = useState(false);
   const offline = useOffline();
   const hasTitle = Boolean(post.title.trim());
 
@@ -670,14 +726,44 @@ function NewThread() {
     if (threadId) router.push(`/threads/${threadId}`);
   }
 
+  function addToThread(threadId: string) {
+    setPicking(false);
+    if (!post.moveTo(threadId)) return;
+    openComposerOn(threadId);
+    router.push(`/threads/${threadId}`);
+  }
+
   return (
-    <section className="panel-enter grid gap-4 rounded-[20px] border bg-card p-4 sm:p-6" aria-label="Create thread">
+    <section className="panel-enter grid grid-cols-1 gap-4 rounded-[20px] border bg-card p-4 sm:p-6" aria-label="Create thread">
       <div className="flex flex-col gap-2">
-        <h2 className="font-heading text-[1.4rem] leading-tight font-normal tracking-[-0.025em]">Name the work before the first message.</h2>
+        <h2 className="font-heading text-[1.4rem] leading-tight font-normal tracking-[-0.025em]">
+          {shared ? "Shared from another app" : "Name the work before the first message."}
+        </h2>
         <p className="max-w-2xl text-sm/relaxed text-muted-foreground">
-          New threads begin private. Share them with a team or publish a read-only link from the thread later.
+          {shared
+            ? "Nothing is posted until you say so. A new thread needs a title, and begins private."
+            : "New threads begin private. Share them with a team or publish a read-only link from the thread later."}
         </p>
       </div>
+      {shared ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" type="button" disabled={post.busy !== null || post.threadCreated} onClick={() => setPicking(true)}>
+            Add to an existing thread
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            disabled={post.busy !== null}
+            onClick={() => {
+              post.discard();
+              onDiscarded();
+            }}
+          >
+            Discard
+          </Button>
+          <ThreadPicker open={picking} onOpenChange={setPicking} onPick={addToThread} />
+        </div>
+      ) : null}
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="new-thread-title" className="sr-only">Thread title</FieldLabel>
@@ -691,17 +777,19 @@ function NewThread() {
               type="text"
               readOnly={post.threadCreated || post.busy !== null}
             />
-            <Button
-              variant="outline"
-              className="h-11 w-full sm:w-auto"
-              disabled={post.busy !== null || !hasTitle || offline}
-              type="button"
-              onClick={() => void createEmpty()}
-            >
-              <BusyLabel busy={post.busy === "creating"}>{post.threadCreated ? "Open thread" : "Create empty"}</BusyLabel>
-            </Button>
+            {shared && !post.threadCreated ? null : (
+              <Button
+                variant="outline"
+                className="h-11 w-full sm:w-auto"
+                disabled={post.busy !== null || !hasTitle || offline}
+                type="button"
+                onClick={() => void createEmpty()}
+              >
+                <BusyLabel busy={post.busy === "creating"}>{post.threadCreated ? "Open thread" : "Create empty"}</BusyLabel>
+              </Button>
+            )}
           </div>
-          <FieldDescription className={cn(!post.threadCreated && "sr-only")}>
+          <FieldDescription className={cn(!post.threadCreated && "sr-only w-px!")}>
             {post.threadCreated
               ? "This thread was created, but its first message was not posted. Trying again posts it there."
               : "A title is required before posting the first message."}

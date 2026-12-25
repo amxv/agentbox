@@ -2,7 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { DialogOverlay, DialogPortal } from "@/components/ui/dialog";
@@ -38,6 +38,13 @@ function followVisibleArea(sheet: HTMLElement | null) {
   };
 }
 
+let openOnArrival: string | null = null;
+
+/** Opens the composer of a thread as soon as that thread is on screen. */
+export function openComposerOn(threadId: string) {
+  openOnArrival = threadId;
+}
+
 /**
  * The bar at the bottom of a thread, and the composer it opens. The bar is a
  * button and not a text field, because a field fixed above the iPhone
@@ -45,7 +52,8 @@ function followVisibleArea(sheet: HTMLElement | null) {
  */
 export function AddPost({ threadId, onPosted }: { threadId: string; onPosted: (messageId: string) => void }) {
   const post = usePostDraft(threadId);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => openOnArrival === threadId);
+  useEffect(() => { openOnArrival = null; }, []);
   const barRef = useRef<HTMLButtonElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -62,7 +70,8 @@ export function AddPost({ threadId, onPosted }: { threadId: string; onPosted: (m
     onPosted(posted.messageId);
   }
 
-  const status = post.busy ? "Posting…" : post.error ? "Not posted" : post.hasDraft ? "Draft" : null;
+  const posting = post.busy === "posting";
+  const status = posting ? "Posting…" : post.error ? "Not posted" : post.hasDraft ? "Draft" : null;
 
   return (
     <>
@@ -80,8 +89,8 @@ export function AddPost({ threadId, onPosted }: { threadId: string; onPosted: (m
             <PlusIcon data-icon="inline-start" />
             Add a post
             {status ? (
-              <span className={cn("ml-auto flex items-center gap-2 text-[13px]", post.error && !post.busy ? "text-destructive" : "text-signal")}>
-                {post.busy ? <Spinner /> : null}
+              <span className={cn("ml-auto flex items-center gap-2 text-[13px]", post.error && !posting ? "text-destructive" : "text-signal")}>
+                {posting ? <Spinner /> : null}
                 {status}
               </span>
             ) : null}

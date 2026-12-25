@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  addShare,
   draftStorageKey,
   editDraft,
   EMPTY_DRAFT,
+  findFiles,
+  missingFiles,
+  moveDraft,
   NEW_THREAD_SLOT,
   removeDrafts,
   removePostedDraft,
@@ -90,4 +94,30 @@ test("an unreadable draft counts as empty", () => {
   const storage = memoryStorage();
   storage.setItem(key, "{not json");
   assert.deepEqual(restoreDraft(storage, key), EMPTY_DRAFT);
+});
+
+const share = (id: string, title: string, text: string, ...files: string[]) => ({ id, title, text, files: files.map((name) => new File(["x"], name)) });
+
+test("a share fills an empty draft, and the next one goes after it", () => {
+  const first = addShare(EMPTY_DRAFT, share("s1", "A page", "https://example.com", "a.png"));
+  assert.deepEqual(first, { title: "A page", body: "https://example.com", fileNames: ["a.png"], shareIds: ["s1"] });
+  const second = addShare({ ...first, postKey: "post", threadKey: "thread" }, share("s2", "Another", "more", "b.png"));
+  assert.deepEqual(second, { title: "A page", body: "https://example.com\n\nAnother\n\nmore", fileNames: ["a.png", "b.png"], shareIds: ["s1", "s2"], threadKey: "thread" });
+  const storage = memoryStorage();
+  storeDraft(storage, key, second);
+  assert.deepEqual(restoreDraft(storage, key).shareIds, ["s1", "s2"]);
+});
+
+test("a draft moved to an existing thread goes after what is there, with its title as text", () => {
+  const from = addShare(EMPTY_DRAFT, share("s1", "A page", "https://example.com", "a.png"));
+  assert.deepEqual(moveDraft({ ...from, threadId: "thr_new", threadKey: "k" }, EMPTY_DRAFT), { title: "", body: "A page\n\nhttps://example.com", fileNames: ["a.png"], shareIds: ["s1"] });
+  assert.equal(moveDraft(from, { ...EMPTY_DRAFT, body: "Started here" }).body, "Started here\n\nA page\n\nhttps://example.com");
+  assert.equal(moveDraft({ ...EMPTY_DRAFT, title: "Hello", body: "Hello there" }, EMPTY_DRAFT).body, "Hello there");
+});
+
+test("files are found again by name, and the others are missing", () => {
+  const [one, two, other] = [{ name: "image.jpg", n: 1 }, { name: "image.jpg", n: 2 }, { name: "other.txt", n: 3 }];
+  assert.deepEqual(findFiles(["image.jpg", "image.jpg", "gone.txt"], [one, other, two]), [one, two]);
+  assert.deepEqual(missingFiles(["image.jpg", "image.jpg", "gone.txt"], [one]), ["image.jpg", "gone.txt"]);
+  assert.deepEqual(missingFiles(["image.jpg"], [one]), []);
 });

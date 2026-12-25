@@ -1,25 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
 import { BOARD_PAGE, COMPLETE, deletePages, savePages, THREAD_PAGE } from "./saved-pages";
-
-const ORIGIN = "https://agentbox.test";
-
-/** The parts of the browser's cache storage that are used here, in memory. */
-class FakeCaches {
-  private readonly sets = new Map<string, Map<string, Response>>();
-  async keys() { return [...this.sets.keys()]; }
-  async delete(name: string) { return this.sets.delete(name); }
-  async open(name: string) {
-    const entries = this.sets.get(name) ?? new Map<string, Response>();
-    this.sets.set(name, entries);
-    return {
-      match: async (url: string) => entries.get(url)?.clone(),
-      put: async (url: string, response: Response) => { entries.set(url, response); }
-    } as unknown as Cache;
-  }
-}
+import { FakeCaches, ORIGIN, startWorker } from "./service-worker-fakes";
 
 /** A server with one deploy live. Scripts of other deploys are gone, as they are after a real one. */
 function newServer() {
@@ -40,40 +23,6 @@ function newServer() {
     }
   };
   return server;
-}
-
-type FakeEvent = { request?: object; data?: unknown; ports?: object[]; respondWith?: (response: Promise<Response>) => void; waitUntil?: (work: Promise<unknown>) => void };
-
-/** Runs the real service worker file against the fakes. */
-function startWorker(caches: FakeCaches, server: ReturnType<typeof newServer>, edit = (source: string) => source) {
-  const listeners = new Map<string, (event: FakeEvent) => void>();
-  const source = edit(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"));
-  vm.runInNewContext(source, {
-    URL,
-    caches,
-    fetch: server.fetch,
-    self: {
-      location: { origin: ORIGIN },
-      clients: { claim: async () => undefined },
-      skipWaiting: async () => undefined,
-      addEventListener: (name: string, listener: (event: FakeEvent) => void) => listeners.set(name, listener)
-    }
-  });
-  return {
-    /** What the browser gets, or nothing if the worker leaves the request alone. */
-    async get(path: string, options: { mode?: string; method?: string } = {}) {
-      let answer: Promise<Response> | undefined;
-      const request = { url: new URL(path, ORIGIN).href, method: "GET", mode: "navigate", ...options };
-      listeners.get("fetch")?.({ request, respondWith: (response) => { answer = response; } });
-      return answer && (await answer).text();
-    },
-    async activate() {
-      const work: Promise<unknown>[] = [];
-      listeners.get("activate")?.({ waitUntil: (promise) => work.push(promise) });
-      await Promise.all(work);
-    },
-    handles: (name: string) => listeners.has(name)
-  };
 }
 
 function newDevice() {
@@ -159,12 +108,12 @@ test("everything but the board, threads and their files is left alone", async ()
   assert.deepEqual(server.requests, []);
 });
 
-test("switched off, it handles no requests, deletes the saved pages and lets no more be saved", async () => {
+test("switched off, it serves no pages, deletes the saved pages and lets no more be saved", async () => {
   const { caches, server, save } = newDevice();
   await save();
   const off = startWorker(caches, server, (source) => source.replace("const SAVED_PAGES = true;", "const SAVED_PAGES = false;"));
   await off.activate();
-  assert.equal(off.handles("fetch"), false);
+  for (const path of ["/threads", "/threads/thr_1", "/_next/static/chunks/board-one.js"]) assert.equal(await off.get(path), undefined, path);
   assert.equal(off.handles("message"), false);
   assert.deepEqual(await caches.keys(), []);
 });

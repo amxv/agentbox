@@ -1,0 +1,69 @@
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+/** What the tests of `public/sw.js` share. */
+export const ORIGIN = "https://agentbox.test";
+
+/** The parts of the browser's cache storage that are used here, in memory. */
+export class FakeCaches {
+  private readonly sets = new Map<string, Map<string, Response>>();
+  async keys() { return [...this.sets.keys()]; }
+  async has(name: string) { return this.sets.has(name); }
+  async delete(name: string) { return this.sets.delete(name); }
+  async open(name: string) {
+    const entries = this.sets.get(name) ?? new Map<string, Response>();
+    this.sets.set(name, entries);
+    return {
+      match: async (url: string) => entries.get(url)?.clone(),
+      put: async (url: string, response: Response) => { entries.set(url, response); },
+      delete: async (url: string) => entries.delete(url),
+      keys: async () => [...entries.keys()].map((url) => ({ url: new URL(url, ORIGIN).href }))
+    } as unknown as Cache;
+  }
+}
+
+type FakeEvent = { request?: object; data?: unknown; ports?: object[]; respondWith?: (response: Promise<Response>) => void; waitUntil?: (work: Promise<unknown>) => void };
+
+/** Runs the real service worker file against the fakes. */
+export function startWorker(caches: FakeCaches, server: { fetch: (input: string | { url: string }) => Promise<Response> }, edit = (source: string) => source) {
+  const listeners: { name: string; listener: (event: FakeEvent) => void }[] = [];
+  const dispatch = (name: string, event: FakeEvent) => {
+    for (const each of listeners) if (each.name === name) each.listener(event);
+  };
+  const source = edit(readFileSync(new URL("../public/sw.js", import.meta.url), "utf8"));
+  vm.runInNewContext(source, {
+    URL,
+    Response,
+    crypto,
+    caches,
+    fetch: server.fetch,
+    self: {
+      location: { origin: ORIGIN },
+      clients: { claim: async () => undefined },
+      skipWaiting: async () => undefined,
+      addEventListener: (name: string, listener: (event: FakeEvent) => void) => { listeners.push({ name, listener }); }
+    }
+  });
+  return {
+    /** What the browser gets, or nothing if the worker leaves the request alone. */
+    async get(path: string, options: { mode?: string; method?: string } = {}) {
+      let answer: Promise<Response> | undefined;
+      const request = { url: new URL(path, ORIGIN).href, method: "GET", mode: "navigate", ...options };
+      dispatch("fetch", { request, respondWith: (response) => { answer = response; } });
+      return answer && (await answer).text();
+    },
+    /** Sends a form the way a browser does, and gives the answer. */
+    async send(path: string, form: FormData) {
+      let answer: Promise<Response> | undefined;
+      const request = { url: new URL(path, ORIGIN).href, method: "POST", mode: "navigate", formData: async () => form };
+      dispatch("fetch", { request, respondWith: (response) => { answer = response; } });
+      return answer;
+    },
+    async activate() {
+      const work: Promise<unknown>[] = [];
+      dispatch("activate", { waitUntil: (promise) => work.push(promise) });
+      await Promise.all(work);
+    },
+    handles: (name: string) => listeners.some((each) => each.name === name)
+  };
+}
