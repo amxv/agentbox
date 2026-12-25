@@ -38,6 +38,10 @@ type Repository interface {
 	CreateThread(ctx context.Context, userID string, title string, auth types.AuthContext, once ...types.IdempotencyKey) (types.Thread, error)
 	CreateThreadWithMessage(ctx context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string, once ...types.IdempotencyKey) (types.Thread, types.Message, error)
 	GetThread(ctx context.Context, userID string, threadID string) (*types.ThreadWithMessages, error)
+	RenameThread(ctx context.Context, userID string, threadID string, title string) (types.Thread, error)
+	TrashThread(ctx context.Context, userID string, threadID string) error
+	RestoreThread(ctx context.Context, userID string, threadID string) (types.Thread, error)
+	PurgeExpiredTrash(ctx context.Context, limit int) (int, error)
 	FindIdempotentMessage(ctx context.Context, userID string, key string) (*types.IdempotentWrite, error)
 	FindIdempotentThread(ctx context.Context, userID string, key string) (*types.IdempotentWrite, error)
 	GetThreadMessagesAfter(ctx context.Context, userID string, threadID string, after int64, limit int) (*types.ThreadMessagesPage, error)

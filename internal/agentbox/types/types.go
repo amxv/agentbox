@@ -30,6 +30,13 @@ var ErrPendingUploadFinalizing = errors.New("pending upload is already finalizin
 var ErrCredentialLabelConflict = errors.New("an active credential already uses that label")
 var ErrRaycastSetupUnavailable = errors.New("raycast setup metadata is unavailable")
 
+// ErrThreadOwnerRequired refuses someone who can open a thread but doesn't own
+// it. Someone who can't open it gets ErrThreadNotFound.
+var ErrThreadOwnerRequired error = CodedError{Code: "PERMISSION_DENIED", Message: "Only the thread's owner can do this."}
+
+// TrashRetentionDays is how long a deleted thread can be restored.
+const TrashRetentionDays = 30
+
 type Actor struct {
 	Name    string `json:"name"`
 	KeyName string `json:"keyName"`
@@ -191,6 +198,9 @@ type Thread struct {
 	// Reader is the state of the person asking. It is nil wherever a thread is
 	// not read on behalf of one person, such as public links.
 	Reader *ReaderState `json:"reader,omitempty"`
+	// DeletedAt is set only in the owner's list of deleted threads, the one
+	// place that returns them.
+	DeletedAt *string `json:"deleted_at,omitempty"`
 }
 
 // ThreadDisplayPreference belongs to a reader, not to the shared thread.
@@ -215,14 +225,17 @@ type ThreadVisibilitySummary struct {
 }
 
 const (
-	// Every filter except ThreadFilterArchived leaves archived threads out of
-	// lists. Search finds them under any filter.
+	// Every filter except ThreadFilterArchived and ThreadFilterTrash leaves
+	// archived threads out of lists. Search finds them under any filter.
 	ThreadFilterAll      = "all"
 	ThreadFilterPrivate  = "private"
 	ThreadFilterShared   = "shared"
 	ThreadFilterTeam     = "team"
 	ThreadFilterPublic   = "public"
 	ThreadFilterArchived = "archived"
+	// ThreadFilterTrash lists only threads the caller owns and has deleted in
+	// the last TrashRetentionDays. No other filter includes them.
+	ThreadFilterTrash = "trash"
 )
 
 type ThreadListParams struct {

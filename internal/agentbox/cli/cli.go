@@ -219,6 +219,14 @@ func (r *Runner) run(args []string) error {
 		return r.runCreate(cmdArgs, *profileName)
 	case "get":
 		return r.runGet(cmdArgs, *profileName)
+	case "rename":
+		return r.runRename(cmdArgs, *profileName)
+	case "archive":
+		return r.runArchive(cmdArgs, *profileName)
+	case "delete":
+		return r.runDelete(cmdArgs, *profileName)
+	case "restore":
+		return r.runRestore(cmdArgs, *profileName)
 	case "visibility":
 		return r.runVisibility(cmdArgs, *profileName)
 	case "download":
@@ -254,6 +262,11 @@ Commands:
   search <query>          search threads by title and message body
   create <title>          create a thread
   get <thr_...|msg_...>   peek at a thread or message without dumping large bodies
+  rename <thread-id> <title>
+                          change the title of a thread you own
+  archive <thread-id>     hide a thread from your list until someone posts in it
+  delete <thread-id>      delete a thread you own; it can be restored for 30 days
+  restore <thread-id>     bring back a thread you deleted
   visibility <thread-id>  inspect or change thread visibility
   download <thread-id>    download all or one numbered attachment from a thread
   post <thread-id>        post a message to a thread
@@ -332,6 +345,18 @@ Examples:
   agentbox get msg_... --full
   agentbox get msg_... -o report.md
   agentbox get thr_... -o thread.md`,
+		"rename": renameUsage + `
+
+Change the title of a thread you own. Quote a title that has spaces. The thread keeps its place in every list.`,
+		"archive": archiveUsage + `
+
+Hide a thread from your own list. It comes back when someone posts in it, or when you run the command with --undo. Nobody else's list changes, and search and direct links still find the thread.`,
+		"delete": deleteUsage + `
+
+Delete a thread you own. It disappears for everyone at once, and its public link stops working for good. You can restore it for 30 days with "agentbox restore <thread-id>". After that, the thread and its files are removed permanently. The command doesn't ask for confirmation.`,
+		"restore": restoreUsage + `
+
+Bring back a thread that you deleted in the last 30 days, with its messages and team shares. Its old public link stays off. Use "agentbox visibility <thread-id> --publish" to make a new one.`,
 		"visibility": `Usage: agentbox visibility <thread-id> [--share-team <slug-or-id>] [--unshare-team <slug-or-id>] [--publish | --unpublish] [--regenerate-public-link] [--json]
 
 Read or atomically change a thread's team shares and public read-only link. Team flags may be repeated. Without mutation flags, prints the current visibility and teams available to the acting user.`,

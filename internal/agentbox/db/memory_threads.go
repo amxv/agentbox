@@ -179,7 +179,7 @@ func (m *MemoryRepository) AcquirePublicThreadLease(_ context.Context, tokenHash
 		return nil, nil
 	}
 	for _, thread := range m.Threads {
-		if thread.ID != threadID {
+		if thread.ID != threadID || thread.DeletedAt != nil {
 			continue
 		}
 		messages := []types.Message{}
@@ -213,7 +213,7 @@ func (m *MemoryRepository) AcquirePublicAssetSigningLease(_ context.Context, tok
 			break
 		}
 	}
-	if threadID == "" {
+	if threadID == "" || m.threadDeleted(threadID) {
 		return nil, nil
 	}
 	messageIDs := map[string]bool{}
@@ -278,12 +278,15 @@ func (m *MemoryRepository) ListThreadsPage(_ context.Context, userID string, par
 	}
 	threads := []types.Thread{}
 	for _, thread := range m.Threads {
-		if m.normalThreadAccess(thread, userID) == nil {
+		if params.Filter == types.ThreadFilterTrash {
+			if thread.OwnerUserID != userID || !inTrash(thread) {
+				continue
+			}
+		} else if m.normalThreadAccess(thread, userID) == nil {
 			continue
 		}
-		thread.VisibilitySummary = m.threadVisibilitySummary(thread, userID)
-		thread.Reader = m.readerState(userID, thread.ID)
-		if thread.Reader.Archived != (params.Filter == types.ThreadFilterArchived) {
+		thread = m.threadForReader(thread, userID)
+		if params.Filter != types.ThreadFilterTrash && thread.Reader.Archived != (params.Filter == types.ThreadFilterArchived) {
 			continue
 		}
 		if matchesThreadFilter(thread.VisibilitySummary, params.Filter, params.TeamRef) {
@@ -295,8 +298,8 @@ func (m *MemoryRepository) ListThreadsPage(_ context.Context, userID string, par
 		}
 	}
 	sort.Slice(threads, func(i, j int) bool {
-		if threads[i].UpdatedAt != threads[j].UpdatedAt {
-			return threads[i].UpdatedAt > threads[j].UpdatedAt
+		if left, right := threadSortTime(threads[i]), threadSortTime(threads[j]); left != right {
+			return left > right
 		}
 		return threads[i].ID < threads[j].ID
 	})
@@ -307,11 +310,11 @@ func (m *MemoryRepository) ListThreadsPage(_ context.Context, userID string, par
 	}
 	pageInfo := types.ThreadPageInfo{Limit: params.Limit, HasMore: hasMore}
 	if hasMore && visible > 0 {
-		updatedAt, err := time.Parse(time.RFC3339Nano, threads[visible-1].UpdatedAt)
+		sortTime, err := time.Parse(time.RFC3339Nano, threadSortTime(threads[visible-1]))
 		if err != nil {
 			return types.ThreadPage{}, err
 		}
-		next, err := types.EncodeThreadPageCursor(types.ThreadPageCursor{UpdatedAt: updatedAt, ID: threads[visible-1].ID})
+		next, err := types.EncodeThreadPageCursor(types.ThreadPageCursor{UpdatedAt: sortTime, ID: threads[visible-1].ID})
 		if err != nil {
 			return types.ThreadPage{}, err
 		}
@@ -447,11 +450,29 @@ func threadAfterPageCursor(thread types.Thread, cursor *types.ThreadPageCursor) 
 	if cursor == nil {
 		return true
 	}
-	updatedAt, err := time.Parse(time.RFC3339Nano, thread.UpdatedAt)
+	sortTime, err := time.Parse(time.RFC3339Nano, threadSortTime(thread))
 	if err != nil {
 		return false
 	}
-	return updatedAt.Before(cursor.UpdatedAt) || (updatedAt.Equal(cursor.UpdatedAt) && thread.ID > cursor.ID)
+	return sortTime.Before(cursor.UpdatedAt) || (sortTime.Equal(cursor.UpdatedAt) && thread.ID > cursor.ID)
+}
+
+// threadSortTime places a thread in its list: when it was deleted, or else when
+// it was last updated.
+func threadSortTime(thread types.Thread) string {
+	if thread.DeletedAt != nil {
+		return *thread.DeletedAt
+	}
+	return thread.UpdatedAt
+}
+
+func (m *MemoryRepository) threadDeleted(threadID string) bool {
+	for _, thread := range m.Threads {
+		if thread.ID == threadID {
+			return thread.DeletedAt != nil
+		}
+	}
+	return false
 }
 
 func (m *MemoryRepository) ListOwnerContentThreads(ctx context.Context, ownerUserID string, params types.OwnerContentListParams) ([]types.OwnerContentThreadSummary, error) {
@@ -484,7 +505,7 @@ func (m *MemoryRepository) ownerContentThreadsPage(ownerUserID string, query str
 	})
 	all := []types.OwnerContentThreadSummary{}
 	for _, thread := range threads {
-		if strings.TrimSpace(userID) != "" && thread.OwnerUserID != strings.TrimSpace(userID) {
+		if thread.DeletedAt != nil || (strings.TrimSpace(userID) != "" && thread.OwnerUserID != strings.TrimSpace(userID)) {
 			continue
 		}
 		visibility := m.threadVisibilitySummary(thread, ownerUserID)
@@ -548,7 +569,7 @@ func (m *MemoryRepository) ownerContentThreadsPage(ownerUserID string, query str
 
 func (m *MemoryRepository) GetOwnerContentThread(_ context.Context, ownerUserID string, threadID string) (*types.OwnerContentThreadDetail, error) {
 	for _, thread := range m.Threads {
-		if thread.ID != strings.TrimSpace(threadID) {
+		if thread.ID != strings.TrimSpace(threadID) || thread.DeletedAt != nil {
 			continue
 		}
 		owner := types.User{}
@@ -593,6 +614,11 @@ func (m *MemoryRepository) GetOwnerContentThread(_ context.Context, ownerUserID 
 func (m *MemoryRepository) GetOwnerContentAsset(_ context.Context, assetID string) (*types.Asset, error) {
 	for _, asset := range m.Assets {
 		if asset.ID == strings.TrimSpace(assetID) {
+			for _, message := range m.Messages {
+				if message.ID == asset.MessageID && m.threadDeleted(message.ThreadID) {
+					return nil, nil
+				}
+			}
 			copyAsset := asset
 			copyAsset.DownloadURL = nil
 			return &copyAsset, nil
@@ -690,8 +716,7 @@ func (m *MemoryRepository) GetThread(_ context.Context, userID string, threadID 
 		sort.Slice(messages, func(i, j int) bool {
 			return messagePositionLess(messages[i], messages[j])
 		})
-		thread.VisibilitySummary = m.threadVisibilitySummary(thread, userID)
-		thread.Reader = m.readerState(userID, thread.ID)
+		thread = m.threadForReader(thread, userID)
 		return &types.ThreadWithMessages{Thread: thread, Messages: messages, Visibility: m.threadVisibility(thread)}, nil
 	}
 	return nil, nil
@@ -777,7 +802,7 @@ func (m *MemoryRepository) threadVisibilitySummary(thread types.Thread, userID s
 
 func matchesThreadFilter(summary types.ThreadVisibilitySummary, filter string, teamRef string) bool {
 	switch filter {
-	case "", types.ThreadFilterAll, types.ThreadFilterArchived:
+	case "", types.ThreadFilterAll, types.ThreadFilterArchived, types.ThreadFilterTrash:
 		return true
 	case types.ThreadFilterPrivate:
 		return summary.Private
@@ -828,7 +853,7 @@ func pendingUploadOwnedBy(upload types.PendingUpload, owner types.AuthContext) b
 
 // normalThreadAccess mirrors the SQL normalThreadAccessPredicate.
 func (m *MemoryRepository) normalThreadAccess(thread types.Thread, userID string) *types.ThreadAccess {
-	if strings.TrimSpace(userID) == "" {
+	if strings.TrimSpace(userID) == "" || thread.DeletedAt != nil {
 		return nil
 	}
 	matched := []string{}

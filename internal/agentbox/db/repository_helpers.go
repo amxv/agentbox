@@ -55,6 +55,8 @@ func scanThreadWithVisibilityPosition(row threadScanner) (types.Thread, time.Tim
 	return thread, updatedAt, nil
 }
 
+// scanThreadSummaryWithVisibilityPosition also returns the time that places the
+// thread in its list: when it was deleted, or else when it was last updated.
 func scanThreadSummaryWithVisibilityPosition(row threadScanner) (types.Thread, time.Time, error) {
 	var createdAt time.Time
 	var updatedAt time.Time
@@ -66,13 +68,15 @@ func scanThreadSummaryWithVisibilityPosition(row threadScanner) (types.Thread, t
 	var matchedTeamsJSON []byte
 	var isPublic bool
 	var readerJSON []byte
+	var deletedAt *time.Time
 	dest := threadScanDest(&thread, &createdAt, &updatedAt)
-	dest = append(dest, &messageCount, &lastMessageBody, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON)
+	dest = append(dest, &messageCount, &lastMessageBody, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON, &deletedAt)
 	if err := row.Scan(dest...); err != nil {
 		return types.Thread{}, time.Time{}, err
 	}
 	thread.CreatedAt = isoMillis(createdAt)
 	thread.UpdatedAt = isoMillis(updatedAt)
+	thread.DeletedAt = optionalISOTime(deletedAt)
 	thread.MessageCount = &messageCount
 	preview := previewText(lastMessageBody, 180)
 	thread.LastMessagePreview = &preview
@@ -84,6 +88,9 @@ func scanThreadSummaryWithVisibilityPosition(row threadScanner) (types.Thread, t
 	thread.Reader, err = decodeReaderState(readerJSON)
 	if err != nil {
 		return types.Thread{}, time.Time{}, err
+	}
+	if deletedAt != nil {
+		return thread, *deletedAt, nil
 	}
 	return thread, updatedAt, nil
 }

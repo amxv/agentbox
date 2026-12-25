@@ -24,7 +24,7 @@ func lockThreadAccessForMutation(ctx context.Context, tx pgx.Tx, userID string, 
 	if err := tx.QueryRow(ctx, `
 select owner_user_id
 from threads
-where id = $1
+where id = $1 and deleted_at is null
 for update
 `, strings.TrimSpace(threadID)).Scan(&ownerUserID); errors.Is(err, pgx.ErrNoRows) {
 		return types.ErrThreadNotFound
@@ -136,16 +136,21 @@ type Repository struct {
 
 // normalThreadAccessPredicate is the single normal-user authorization boundary.
 // It is intentionally evaluated at query time so membership and visibility
-// changes revoke or grant access immediately across every content path.
+// changes revoke or grant access immediately across every content path. A
+// deleted thread is closed to everyone, its owner included. Queries that don't
+// use this predicate must check deleted_at themselves.
 const normalThreadAccessPredicate = `(
-  t.owner_user_id = $1
-  or exists (
-    select 1
-    from thread_team_shares access_share
-    join team_memberships access_membership
-      on access_membership.team_id = access_share.team_id
-    where access_share.thread_id = t.id
-      and access_membership.user_id = $1
+  t.deleted_at is null
+  and (
+    t.owner_user_id = $1
+    or exists (
+      select 1
+      from thread_team_shares access_share
+      join team_memberships access_membership
+        on access_membership.team_id = access_share.team_id
+      where access_share.thread_id = t.id
+        and access_membership.user_id = $1
+    )
   )
 )`
 

@@ -142,6 +142,9 @@ func (s *Service) createThreadOnce(ctx context.Context, auth types.AuthContext, 
 			return valueOf(earlier), findErr
 		}
 	}
+	if err == nil {
+		s.cleanUpInPassing(ctx)
+	}
 	return created, err
 }
 

@@ -165,6 +165,32 @@ func (s *Server) build() *mcp.Server {
 		Annotations: toolAnnotations(),
 	}, s.postMessage)
 	server.AddTool(&mcp.Tool{
+		Name:        "rename_thread",
+		Title:       "Rename thread",
+		Description: "Change the title of an Agentbox thread. Only the thread's owner can rename it. Renaming doesn't move the thread in the list or mark it as unread.",
+		InputSchema: objectSchema(map[string]any{
+			"thread_id": map[string]any{"type": "string", "minLength": 1},
+			"title":     map[string]any{"type": "string", "minLength": 1, "maxLength": 200},
+		}, []string{"thread_id", "title"}),
+		OutputSchema: objectSchema(map[string]any{
+			"thread": map[string]any{},
+		}, []string{"thread"}),
+		Annotations: toolAnnotations(),
+	}, s.renameThread)
+	server.AddTool(&mcp.Tool{
+		Name:        "archive_thread",
+		Title:       "Archive thread",
+		Description: "Take an Agentbox thread out of the acting user's thread list. It comes back when someone posts in it. Nobody else's list changes, and search and direct reads still find the thread. Set archived to false to bring it back now.",
+		InputSchema: objectSchema(map[string]any{
+			"thread_id": map[string]any{"type": "string", "minLength": 1},
+			"archived":  map[string]any{"type": "boolean", "default": true},
+		}, []string{"thread_id"}),
+		OutputSchema: objectSchema(map[string]any{
+			"reader": map[string]any{},
+		}, []string{"reader"}),
+		Annotations: toolAnnotations(),
+	}, s.archiveThread)
+	server.AddTool(&mcp.Tool{
 		Name:        "manage_thread_visibility",
 		Title:       "Manage thread visibility",
 		Description: "Read or atomically change a thread's team shares and public read-only link. With only thread_id, returns the current visibility and teams available to the acting user.",
@@ -385,6 +411,44 @@ func (s *Server) postMessage(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		return errorResult(req, err), nil
 	}
 	return result("Posted message to Agentbox.", map[string]any{"message": message}), nil
+}
+
+func (s *Server) renameThread(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var input struct {
+		ThreadID string `json:"thread_id"`
+		Title    string `json:"title"`
+	}
+	if err := decodeArgs(req, &input); err != nil {
+		return errorResult(req, err), nil
+	}
+	thread, err := s.svc.RenameThread(ctx, s.auth, input.ThreadID, input.Title)
+	if err != nil {
+		return errorResult(req, err), nil
+	}
+	return result("Renamed Agentbox thread.", map[string]any{"thread": thread}), nil
+}
+
+func (s *Server) archiveThread(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	var input struct {
+		ThreadID string `json:"thread_id"`
+		Archived *bool  `json:"archived"`
+	}
+	if err := decodeArgs(req, &input); err != nil {
+		return errorResult(req, err), nil
+	}
+	if err := validate.ThreadID(input.ThreadID); err != nil {
+		return errorResult(req, err), nil
+	}
+	archived := input.Archived == nil || *input.Archived
+	reader, err := s.svc.UpdateReaderState(ctx, s.auth, input.ThreadID, types.ReaderStateChange{Archived: &archived})
+	if err != nil {
+		return errorResult(req, err), nil
+	}
+	status := "Archived Agentbox thread."
+	if !archived {
+		status = "Unarchived Agentbox thread."
+	}
+	return result(status, map[string]any{"reader": reader}), nil
 }
 
 func (s *Server) manageThreadVisibility(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {

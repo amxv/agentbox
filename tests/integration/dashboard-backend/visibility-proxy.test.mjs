@@ -8,6 +8,8 @@ import { once } from "node:events";
 let backend;
 let fixture;
 let route;
+let restoreRoute;
+let threadRoute;
 let temporaryDirectory;
 
 async function readFixture(stream) {
@@ -68,6 +70,8 @@ beforeAll(async () => {
   fixture = await readFixture(backend.stdout);
   process.env.AGENTBOX_BACKEND_URL = fixture.backend_url;
   route = await import("../../../apps/dashboard/app/api/threads/[threadId]/visibility/route.ts");
+  threadRoute = await import("../../../apps/dashboard/app/api/threads/[threadId]/route.ts");
+  restoreRoute = await import("../../../apps/dashboard/app/api/threads/[threadId]/restore/route.ts");
 }, 60_000);
 
 afterAll(async () => {
@@ -138,4 +142,19 @@ describe("dashboard-origin visibility proxy", () => {
     expect(read.status).toBe(200);
     expect(await read.json()).toMatchObject({ visibility: { public: false, shared_teams: [] } });
   });
+});
+
+test("the thread route passes on renaming, deleting and restoring", async () => {
+  const context = { params: Promise.resolve({ threadId: fixture.thread_id }) };
+
+  const renamed = await threadRoute.PATCH(request("PATCH", { title: "Renamed" }), context);
+  expect(renamed.status).toBe(200);
+  expect(await renamed.json()).toMatchObject({ thread: { id: fixture.thread_id, title: "Renamed" } });
+
+  expect((await threadRoute.DELETE(request("DELETE"), context)).status).toBe(200);
+  expect((await threadRoute.GET(request("GET"), context)).status).toBe(404);
+
+  expect((await restoreRoute.POST(request("POST"), context)).status).toBe(200);
+  const read = await threadRoute.GET(request("GET"), context);
+  expect(await read.json()).toMatchObject({ thread: { title: "Renamed" } });
 });

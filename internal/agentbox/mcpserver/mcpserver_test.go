@@ -48,7 +48,7 @@ func setThreadVisibilityForTest(ctx context.Context, repository interface {
 
 func TestToolsExposeMetadataAndAnnotations(t *testing.T) {
 	byName := listToolsByName(t)
-	for _, name := range []string{"list_threads", "search_threads", "get_thread", "read_attachment", "download_attachment", "create_thread", "post_message", "manage_thread_visibility"} {
+	for _, name := range []string{"list_threads", "search_threads", "get_thread", "read_attachment", "download_attachment", "create_thread", "post_message", "rename_thread", "archive_thread", "manage_thread_visibility"} {
 		tool := byName[name]
 		if tool == nil {
 			t.Fatalf("missing tool %s in %#v", name, byName)
@@ -101,6 +101,19 @@ func TestToolsExposeMetadataAndAnnotations(t *testing.T) {
 	for _, required := range []string{"thread_id", "add_teams", "remove_teams", "public", "regenerate_public_link"} {
 		if !strings.Contains(string(visibilitySchemaJSON), required) {
 			t.Fatalf("manage_thread_visibility schema missing %q: %s", required, visibilitySchemaJSON)
+		}
+	}
+}
+
+// Every tool says it is read-only, so an assistant may run one without asking.
+// That is why none of them deletes a thread.
+func TestNoToolDeletes(t *testing.T) {
+	for name, tool := range listToolsByName(t) {
+		text := strings.ToLower(name + " " + tool.Title + " " + tool.Description)
+		for _, word := range []string{"delet", "trash", "restor", "purge"} {
+			if strings.Contains(text, word) {
+				t.Errorf("tool %s mentions %q: %s", name, word, tool.Description)
+			}
 		}
 	}
 }

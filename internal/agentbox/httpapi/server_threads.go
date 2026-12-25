@@ -108,7 +108,11 @@ func (s *Server) threadSubroutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tail == "" {
-		s.getThread(w, r, threadID)
+		s.thread(w, r, threadID)
+		return
+	}
+	if tail == "restore" {
+		s.restoreThread(w, r, threadID)
 		return
 	}
 	if tail == "view" {
@@ -217,15 +221,55 @@ func (s *Server) publicThreadSubroutes(w http.ResponseWriter, r *http.Request) {
 	http.NotFound(w, r)
 }
 
-func (s *Server) getThread(w http.ResponseWriter, r *http.Request, threadID string) {
-	if !method(w, r, http.MethodGet) {
+func (s *Server) thread(w http.ResponseWriter, r *http.Request, threadID string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
+		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
 	authContext, ok := s.requireAuth(w, r)
 	if !ok {
 		return
 	}
-	thread, err := s.service.GetThread(r.Context(), *authContext, threadID)
+	switch r.Method {
+	case http.MethodGet:
+		thread, err := s.service.GetThread(r.Context(), *authContext, threadID)
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"thread": thread})
+	case http.MethodPatch:
+		var input struct {
+			Title string `json:"title"`
+		}
+		if err := parseJSONStrict(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		thread, err := s.service.RenameThread(r.Context(), *authContext, threadID, input.Title)
+		if err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"thread": thread})
+	case http.MethodDelete:
+		if err := s.service.DeleteThread(r.Context(), *authContext, threadID); err != nil {
+			writeServiceError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	}
+}
+
+func (s *Server) restoreThread(w http.ResponseWriter, r *http.Request, threadID string) {
+	if !method(w, r, http.MethodPost) {
+		return
+	}
+	authContext, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	thread, err := s.service.RestoreThread(r.Context(), *authContext, threadID)
 	if err != nil {
 		writeServiceError(w, r, err)
 		return

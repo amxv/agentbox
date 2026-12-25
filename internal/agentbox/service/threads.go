@@ -87,6 +87,9 @@ func (s *Service) SearchThreadsPage(ctx context.Context, auth types.AuthContext,
 	if err := normalizeThreadFilter(&params.Filter, &params.TeamRef); err != nil {
 		return types.SearchThreadPage{}, err
 	}
+	if params.Filter == types.ThreadFilterTrash {
+		return types.SearchThreadPage{}, types.InvalidArgument("Deleted threads can't be searched. Use filter=trash without query to list them.")
+	}
 	if err := validateThreadPageCursor(params.Cursor); err != nil {
 		return types.SearchThreadPage{}, err
 	}
@@ -110,7 +113,7 @@ func normalizeThreadFilter(filter *string, teamRef *string) error {
 		*filter = types.ThreadFilterAll
 	}
 	switch *filter {
-	case types.ThreadFilterAll, types.ThreadFilterPrivate, types.ThreadFilterShared, types.ThreadFilterPublic, types.ThreadFilterArchived:
+	case types.ThreadFilterAll, types.ThreadFilterPrivate, types.ThreadFilterShared, types.ThreadFilterPublic, types.ThreadFilterArchived, types.ThreadFilterTrash:
 		if *teamRef != "" {
 			return CodedError{Code: "INVALID_ARGUMENT", Message: "team is valid only with filter=team."}
 		}
@@ -119,7 +122,7 @@ func normalizeThreadFilter(filter *string, teamRef *string) error {
 			return CodedError{Code: "INVALID_ARGUMENT", Message: "team is required when filter=team."}
 		}
 	default:
-		return CodedError{Code: "INVALID_ARGUMENT", Message: "filter must be all, private, shared, team, public, or archived."}
+		return CodedError{Code: "INVALID_ARGUMENT", Message: "filter must be all, private, shared, team, public, archived, or trash."}
 	}
 	return nil
 }

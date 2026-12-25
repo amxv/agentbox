@@ -367,7 +367,7 @@ select
   t.created_by_user_id, t.created_by_key_id, t.created_by_user_display_name, t.created_by_actor_name
 from thread_public_links link
 join threads t on t.id = link.thread_id
-where link.token_hash = $1 and link.revoked_at is null
+where link.token_hash = $1 and link.revoked_at is null and t.deleted_at is null
 for key share of link, t
 `, tokenHash))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -402,7 +402,7 @@ from thread_public_links link
 join threads t on t.id = link.thread_id
 join messages m on m.thread_id = t.id
 join assets a on a.message_id = m.id
-where link.token_hash = $1 and link.revoked_at is null and a.id = $2
+where link.token_hash = $1 and link.revoked_at is null and t.deleted_at is null and a.id = $2
 for key share of link, t
 `, tokenHash, assetID))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -432,7 +432,7 @@ select t.id, t.owner_user_id
 from assets a
 join messages m on m.id = a.message_id
 join threads t on t.id = m.thread_id
-where a.id = $1
+where a.id = $1 and t.deleted_at is null
 for key share of t
 `, assetID).Scan(&threadID, &ownerUserID); errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(ctx)
@@ -489,6 +489,7 @@ where a.id = $1
 
 type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // loadThreadMessages reads the messages after a position, in order, with their
@@ -566,10 +567,18 @@ func (r *Repository) ListThreadsPage(ctx context.Context, userID string, params 
 	if params.Limit <= 0 {
 		params.Limit = 50
 	}
-	var cursorUpdatedAt any
+	access, archived, sortedBy := normalThreadAccessPredicate, "not "+threadArchivedPredicate, "t.updated_at"
+	switch params.Filter {
+	case types.ThreadFilterArchived:
+		archived = "true"
+	case types.ThreadFilterTrash:
+		access, archived, sortedBy = restorableThreadPredicate, "true", "t.deleted_at"
+		params.Filter = types.ThreadFilterAll
+	}
+	var cursorTime any
 	cursorID := ""
 	if params.Cursor != nil {
-		cursorUpdatedAt = params.Cursor.UpdatedAt
+		cursorTime = params.Cursor.UpdatedAt
 		cursorID = params.Cursor.ID
 	}
 	rows, err := r.pool.Query(ctx, `
@@ -593,15 +602,16 @@ select
     limit 1
   ), '') as last_message_body,
 `+threadVisibilitySummarySelect+`,
-  `+threadReaderSelect+`
+  `+threadReaderSelect+`,
+  t.deleted_at
 from threads t
-where `+normalThreadAccessPredicate+`
+where `+access+`
   and `+threadFilterPredicate("$2", "$3")+`
-  and ($2 = 'archived' or not `+threadArchivedPredicate+`)
-  and ($4::timestamptz is null or t.updated_at < $4 or (t.updated_at = $4 and t.id > $5))
-order by t.updated_at desc, t.id
+  and `+archived+`
+  and ($4::timestamptz is null or `+sortedBy+` < $4 or (`+sortedBy+` = $4 and t.id > $5))
+order by `+sortedBy+` desc, t.id
 limit $6
-`, userID, params.Filter, params.TeamRef, cursorUpdatedAt, cursorID, params.Limit+1)
+`, userID, params.Filter, params.TeamRef, cursorTime, cursorID, params.Limit+1)
 	if err != nil {
 		return types.ThreadPage{}, err
 	}
@@ -610,12 +620,12 @@ limit $6
 	threads := []types.Thread{}
 	positions := []types.ThreadPageCursor{}
 	for rows.Next() {
-		thread, updatedAt, err := scanThreadSummaryWithVisibilityPosition(rows)
+		thread, sortTime, err := scanThreadSummaryWithVisibilityPosition(rows)
 		if err != nil {
 			return types.ThreadPage{}, err
 		}
 		threads = append(threads, thread)
-		positions = append(positions, types.ThreadPageCursor{UpdatedAt: updatedAt, ID: thread.ID})
+		positions = append(positions, types.ThreadPageCursor{UpdatedAt: sortTime, ID: thread.ID})
 	}
 	if err := rows.Err(); err != nil {
 		return types.ThreadPage{}, err
@@ -817,7 +827,8 @@ select
   coalesce((select mm.body from messages mm where $2 <> '' and mm.thread_id = t.id and mm.body ilike $2 order by mm.position desc limit 1), '') as matched_message_body
 from threads t
 join users owner on owner.id = t.owner_user_id
-where ($2 = '' or t.title ilike $2 or exists (
+where t.deleted_at is null
+  and ($2 = '' or t.title ilike $2 or exists (
   select 1 from messages search_message
   where search_message.thread_id = t.id and search_message.body ilike $2
 ))
@@ -878,7 +889,7 @@ select
   ''::text as matched_message_body
 from threads t
 join users owner on owner.id = t.owner_user_id
-where t.id = $2
+where t.id = $2 and t.deleted_at is null
 `, strings.TrimSpace(ownerUserID), strings.TrimSpace(threadID)), "")
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -922,7 +933,9 @@ select
   a.purge_last_attempt_at,
   a.purge_error
 from assets a
-where a.id = $1
+join messages m on m.id = a.message_id
+join threads t on t.id = m.thread_id
+where a.id = $1 and t.deleted_at is null
 `, strings.TrimSpace(assetID)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -1086,8 +1099,9 @@ func newThreadMessagesPage(thread types.ThreadWithMessages, after int64, limit i
 	return page
 }
 
-func (r *Repository) getThread(ctx context.Context, userID string, threadID string, after int64, limit *int) (*types.ThreadWithMessages, error) {
-	thread, err := scanThreadWithVisibility(r.pool.QueryRow(ctx, `
+// findThread reads a thread that the user can open, without its messages.
+func findThread(ctx context.Context, q queryer, userID string, threadID string) (types.Thread, error) {
+	thread, err := scanThreadWithVisibility(q.QueryRow(ctx, `
 select
   t.id,
   t.owner_user_id,
@@ -1105,6 +1119,14 @@ from threads t
 where `+normalThreadAccessPredicate+` and t.id = $2
 `, userID, threadID))
 	if errors.Is(err, pgx.ErrNoRows) {
+		return types.Thread{}, types.ErrThreadNotFound
+	}
+	return thread, err
+}
+
+func (r *Repository) getThread(ctx context.Context, userID string, threadID string, after int64, limit *int) (*types.ThreadWithMessages, error) {
+	thread, err := findThread(ctx, r.pool, userID, threadID)
+	if errors.Is(err, types.ErrThreadNotFound) {
 		return nil, nil
 	}
 	if err != nil {

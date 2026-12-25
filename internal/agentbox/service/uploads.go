@@ -370,7 +370,15 @@ func (s *Service) CleanupPendingUploads(ctx context.Context, limit int) (types.U
 	return s.cleanupPendingUploads(ctx, limit)
 }
 
+// cleanupPendingUploads deletes up to limit files that nothing uses. It first
+// removes a few expired threads, which puts their files in the same queue.
 func (s *Service) cleanupPendingUploads(ctx context.Context, limit int) (types.UploadCleanupResult, error) {
+	_, purgeErr := s.repo.PurgeExpiredTrash(ctx, trashPurgeBatch)
+	result, err := s.deleteQueuedFiles(ctx, limit)
+	return result, errors.Join(purgeErr, err)
+}
+
+func (s *Service) deleteQueuedFiles(ctx context.Context, limit int) (types.UploadCleanupResult, error) {
 	candidates, err := s.repo.ListUploadCleanupCandidates(ctx, limit)
 	if err != nil {
 		return types.UploadCleanupResult{}, err
