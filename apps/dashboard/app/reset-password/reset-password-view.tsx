@@ -86,7 +86,6 @@ export function ResetPasswordView() {
   return (
     <AuthShell nav={<Link href="/login">Sign in</Link>}>
       <form className={styles.card} onSubmit={submit}>
-        <p className={styles.eyebrow}>Account recovery</p>
         <h1>{state === "done" ? "Password updated." : state === "invalid" ? "Invalid reset link." : "Reset password."}</h1>
         <p className={styles.cardCopy} aria-live="polite">
           {state === "checking" && <Spinner aria-label="Verifying reset link" />}

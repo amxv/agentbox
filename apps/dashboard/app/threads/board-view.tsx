@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, GlobeIcon, LockIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -23,13 +23,15 @@ import { threadDisplayPreferencePath, threadViewPath } from "../components/api-p
 import { attributionLabel } from "../components/attribution";
 import { usePanelSession } from "../components/panel-session";
 import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } from "../components/reader-state";
+import { ThreadSourceIcon, NamedIcon } from "../components/thread-source-icon";
 import { usePostDraft } from "../components/use-post-draft";
 import { NEW_THREAD_SLOT } from "@/lib/post-draft";
 import { previewLine } from "@/lib/preview-line";
 import { shortRelativeTime } from "@/lib/relative-time";
+import { threadSource } from "@/lib/thread-source";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../components/busy-label";
-import { MonoValue, PanelEyebrow, PanelMain } from "../components/panel-shell";
+import { MonoValue, PanelMain } from "../components/panel-shell";
 
 type Thread = {
   id: string;
@@ -108,11 +110,10 @@ function threadVersion(thread?: Thread) {
   return thread ? `${thread.id}:${thread.updated_at}` : "";
 }
 
-/** Who can open a thread besides its owner. Public is shown apart, because it means anyone. */
+/** Who can open a thread besides its owner, in words. Private and public have icons instead. */
 function audienceLabel({ visibility_summary: summary }: Thread) {
   if (summary.shared_teams.length > 0) return summary.shared_teams.map((team) => team.name).join(", ");
-  if (summary.private) return "Private";
-  if (summary.public) return "";
+  if (summary.private || summary.public) return "";
   return summary.owned_by_me ? "Owned" : "Shared";
 }
 
@@ -397,20 +398,17 @@ export function BoardView() {
       <header className="panel-enter flex flex-col gap-2.5 sm:gap-4">
         <div className="flex items-center justify-between gap-x-3 sm:items-end sm:gap-x-6">
           <div className="flex min-w-0 flex-col gap-2">
-            {loading ? (
-              <Skeleton className="hidden h-3 w-24 sm:block" />
-            ) : (
-              <PanelEyebrow className="hidden sm:block">{visibleCountLabel}</PanelEyebrow>
-            )}
             <h1 ref={headingRef} tabIndex={-1} className="font-heading text-[1.6rem] leading-none font-normal tracking-[-0.03em] outline-none sm:text-[2.2rem]">Board</h1>
+            {loading ? (
+              <Skeleton className="hidden h-5 w-24 sm:block" />
+            ) : (
+              <p className="hidden text-[13.5px] leading-5 text-muted-foreground sm:block">{visibleCountLabel}</p>
+            )}
           </div>
           <div className="flex items-center gap-1 sm:gap-2">
             {canMarkAllRead ? (
-              <Button variant="ghost" type="button" className="px-2.5 text-[13px] sm:px-4 sm:text-sm" disabled={markingRead} onClick={() => void markAllRead()}>
-                <BusyLabel busy={markingRead}>
-                  <CheckCheckIcon data-icon="inline-start" className="hidden min-[360px]:block" />
-                  Mark all as read
-                </BusyLabel>
+              <Button variant="ghost" size="icon" type="button" aria-label="Mark all as read" title="Mark all as read" disabled={markingRead} onClick={() => void markAllRead()}>
+                <BusyLabel busy={markingRead}><CheckCheckIcon className="size-[18px]" /></BusyLabel>
               </Button>
             ) : null}
             <Button
@@ -564,6 +562,11 @@ function ThreadRow({ thread, now }: { thread: Thread; now: number }) {
   const unread = unreadPosts(thread);
   const count = thread.message_count ?? 0;
   const audience = audienceLabel(thread);
+  // A source with an icon is not also spelled out. Any other name stays in words.
+  const source = threadSource(thread.created_by_actor_name ?? thread.created_by);
+  const author = source
+    ? thread.created_by_user_display_name?.trim()
+    : attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by);
   const preview = previewLine(thread.last_message_preview ?? "") || (count > 0 ? "Attachment only" : "No messages yet");
   return (
     <li className="border-b">
@@ -590,10 +593,12 @@ function ThreadRow({ thread, now }: { thread: Thread; now: number }) {
         </div>
         <p className="truncate text-[13.5px]">{preview}</p>
         <div className="flex items-baseline gap-x-4 text-[12.5px]">
-          <p className="flex min-w-0 flex-1 items-baseline gap-x-1.5">
-            <span className="truncate">{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+          <p className="flex min-w-0 flex-1 items-center gap-x-1.5">
+            {author ? <span className="truncate">{author}</span> : null}
+            {source ? <ThreadSourceIcon source={source} /> : null}
             {audience ? <><Dot /><span className="max-w-1/2 shrink-0 truncate">{audience}</span></> : null}
-            {thread.visibility_summary.public ? <><Dot /><span className="shrink-0 text-signal">Public</span></> : null}
+            {thread.visibility_summary.private ? <NamedIcon name="Private"><LockIcon /></NamedIcon> : null}
+            {thread.visibility_summary.public ? <NamedIcon name="Public" className="text-signal"><GlobeIcon /></NamedIcon> : null}
             <MonoValue className="ml-1.5 hidden shrink-0 text-[11px] text-faint lg:inline">{thread.id}</MonoValue>
           </p>
           <p className="whitespace-nowrap">
@@ -628,7 +633,6 @@ function NewThread() {
   return (
     <section className="panel-enter grid gap-4 rounded-[20px] border bg-card p-4 sm:p-6" aria-label="Create thread">
       <div className="flex flex-col gap-2">
-        <PanelEyebrow>New private thread</PanelEyebrow>
         <h2 className="font-heading text-[1.4rem] leading-tight font-normal tracking-[-0.025em]">Name the work before the first message.</h2>
         <p className="max-w-2xl text-sm/relaxed text-muted-foreground">
           New threads begin private. Share them with a team or publish a read-only link from the thread later.

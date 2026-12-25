@@ -226,9 +226,8 @@ export function PublicThreadView({ token }: { token: string }) {
         {!loading && !unavailable && thread && (
           <>
             <section className={styles.hero}>
-              <p className={publicStyles.label}>Public thread · {thread.messages.length} {thread.messages.length === 1 ? "message" : "messages"}</p>
               <h1>{thread.title || "Untitled thread"}</h1>
-              <div className={styles.threadMeta}><span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span><span>Updated {formatDate(thread.updated_at)}</span></div>
+              <div className={styles.threadMeta}><span>{thread.messages.length} {thread.messages.length === 1 ? "message" : "messages"}</span><span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span><span>Updated {formatDate(thread.updated_at)}</span></div>
               <p>This live URL provides read-only access. Posting, uploads, and visibility changes require an authenticated Agentbox user. <a href={`/share/${encodeURIComponent(token)}.md`}>Markdown for agents</a>.</p>
               <div className={styles.tools}>
                 <ThreadMarkdownPreviewButton

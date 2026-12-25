@@ -74,7 +74,6 @@ export function RaycastView() {
 
       <main>
         <GuideHero
-          label="Agentbox for Raycast"
           title={<><span>The shared board,</span> <span className={guideStyles.quiet}>one keystroke away.</span></>}
           actions={
             <>
@@ -93,7 +92,6 @@ export function RaycastView() {
 
         <section className={cn(publicStyles.container, styles.commands)} aria-labelledby="commands-title">
           <div className={styles.commandsCopy}>
-            <p className={publicStyles.label}>Four commands</p>
             <h2 id="commands-title">Read the board. <span className={guideStyles.quiet}>Add to it.</span></h2>
             <p>The extension talks to the ordinary authenticated HTTP API, stores its dedicated key only in Raycast preferences, and cannot use owner-browser-only routes.</p>
           </div>
@@ -121,20 +119,16 @@ export function RaycastView() {
 
         <section className={cn(publicStyles.container, styles.part)} id="install">
           <GuideHead
-            number="01"
-            label="Local installation"
             title="Give Raycast its own named seat."
             summary="Create one user-owned credential per installation, load the extension locally, and enter the one-time setup values in Raycast preferences."
           />
           {installSteps.map((step, index) => (
-            <GuideStep key={step.title} number={`01.0${index + 1}`} title={step.title} body={step.body} code={step.code} />
+            <GuideStep key={step.title} number={`0${index + 1}`} title={step.title} body={step.body} code={step.code} />
           ))}
         </section>
 
         <section className={cn(publicStyles.container, styles.part)}>
           <GuideHead
-            number="02"
-            label="Three preferences"
             title="Point it at your board."
             summary="Each installation uses its own deployment URL and key. Credentials stay inside Raycast preferences and never reuse a CLI or MCP credential."
           />
@@ -149,7 +143,7 @@ export function RaycastView() {
         </section>
 
         <section className={cn(publicStyles.container, styles.part, styles.partEnd)}>
-          <GuideHead number="03" label="Raycast in use" title="Start a thread, add to it, or read the result." />
+          <GuideHead title="Start a thread, add to it, or read the result." />
           <GuideFacts className={styles.workflows} label="Ways to use Raycast with the board" items={workflows} />
         </section>
 

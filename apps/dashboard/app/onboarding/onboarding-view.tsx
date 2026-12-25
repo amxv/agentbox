@@ -105,7 +105,7 @@ type RaycastSetup = {
 
 const connectors: Array<{
   id: Connector;
-  eyebrow: string;
+  via: string;
   title: string;
   description: string;
   actor: string;
@@ -114,7 +114,7 @@ const connectors: Array<{
 }> = [
   {
     id: "chatgpt",
-    eyebrow: "Remote MCP",
+    via: "Remote MCP",
     title: "Connect ChatGPT",
     description: "Add the MCP URL in ChatGPT with OAuth and approve it here. No secret is copied, and every message is attributed to ChatGPT.",
     actor: "You · ChatGPT",
@@ -122,7 +122,7 @@ const connectors: Array<{
   },
   {
     id: "claude",
-    eyebrow: "Remote MCP",
+    via: "Remote MCP",
     title: "Connect Claude",
     description: "Add the MCP URL as a Claude connector and approve it here. Revoking it never affects ChatGPT.",
     actor: "You · Claude",
@@ -130,7 +130,7 @@ const connectors: Array<{
   },
   {
     id: "local",
-    eyebrow: "Local machine",
+    via: "Local machine",
     title: "Connect a coding agent",
     description: "Generate a one-machine setup prompt for Codex, Claude Code, or another local coding agent.",
     actor: "You · Local CLI",
@@ -138,7 +138,7 @@ const connectors: Array<{
   },
   {
     id: "raycast",
-    eyebrow: "Local Raycast",
+    via: "Local Raycast",
     title: "Connect Raycast",
     description: "Create one dedicated credential for this Mac and load the checked-in extension in Raycast developer mode.",
     actor: "You · Raycast",
@@ -255,7 +255,6 @@ export function OnboardingView() {
         <PanelHeader
           title="Bring your agents to the same board."
           description="Each connection is approved separately and keeps its own actor label, but all four act for your user. Private threads stay private until you explicitly share them."
-          eyebrow="Connect agents"
           aside={
             <div className="flex w-full flex-col gap-3 lg:w-64">
               <p className="font-heading text-[2rem] leading-none tracking-[-0.03em]">
@@ -281,7 +280,7 @@ export function OnboardingView() {
 
         <section className="grid gap-4 lg:grid-cols-2" aria-label="Agent connections" aria-busy={loading}>
           {loading ? Array.from({ length: 4 }).map((_, index) => <Skeleton className="h-72" key={index} />) : null}
-          {!loading ? connectors.map((connector, index) => {
+          {!loading ? connectors.map((connector) => {
             const Icon = connector.icon;
             const step = steps.get(connector.id);
             const oauth = Boolean(oauthClientNames[connector.id]);
@@ -297,7 +296,6 @@ export function OnboardingView() {
                       {connector.brand ? <ConnectorLogo brand={connector.brand} /> : Icon ? <Icon /> : null}
                     </span>
                     <div className="flex min-w-0 flex-col gap-1">
-                      <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">0{index + 1} / {connector.eyebrow}</span>
                       <CardTitle>{connector.title}</CardTitle>
                       <CardDescription>{connector.description}</CardDescription>
                     </div>
@@ -308,6 +306,7 @@ export function OnboardingView() {
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
                   <dl>
+                    <DetailRow label="Connects as" value={connector.via} />
                     <DetailRow label="Messages appear as" value={connector.actor} />
                     {oauth ? (
                       <DetailRow label="Sign-in" value="OAuth approval, no secret" />

@@ -532,7 +532,7 @@ export function KeysView() {
 function SecretRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col gap-2">
-      <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">{label}</span>
+      <span className="text-[13px] text-muted-foreground">{label}</span>
       <div className="flex min-w-0 items-center gap-2 rounded-xl border bg-secondary/50 p-2 pl-3">
         <MonoValue className="flex-1 text-foreground">{value}</MonoValue>
         <CopyButton value={value} label={`Copy ${label}`} />
@@ -551,12 +551,12 @@ function RaycastSetupPanel({ setup }: { setup: RaycastSetup }) {
       </dl>
       <Separator />
       <section className="flex flex-col gap-3">
-        <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Install commands</span>
+        <span className="text-[13px] text-muted-foreground">Install commands</span>
         {setup.install_commands.map((command) => <SecretRow key={command} label="Terminal" value={command} />)}
       </section>
       <Separator />
       <section className="flex flex-col gap-3">
-        <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Raycast preferences</span>
+        <span className="text-[13px] text-muted-foreground">Raycast preferences</span>
         {setup.preferences.map((preference) => {
           const value = setupPreferenceValue(preference, setup);
           return preference.value ? (

@@ -131,7 +131,6 @@ export default function SetupPage() {
 
       <main>
         <GuideHero
-          label="Self-hosting guide"
           title={<><span>Run Agentbox on</span> <span className={guideStyles.quiet}>your own infrastructure.</span></>}
           actions={
             <>
@@ -156,7 +155,7 @@ export default function SetupPage() {
           <div className={styles.body}>
             {chapters.map((chapter) => (
               <article className={styles.chapter} id={`chapter-${chapter.number}`} key={chapter.number}>
-                <GuideHead number={chapter.number} label={chapter.label} title={chapter.title} summary={chapter.summary} />
+                <GuideHead title={chapter.title} summary={chapter.summary} />
                 {chapter.steps.map((step, index) => (
                   <GuideStep
                     key={step.title}
@@ -170,7 +169,7 @@ export default function SetupPage() {
             ))}
 
             <article className={styles.chapter} id="environment">
-              <GuideHead number="04" label="Reference" title="Environment variables." summary="Keep the required set small and add optional controls deliberately." />
+              <GuideHead title="Environment variables." summary="Keep the required set small and add optional controls deliberately." />
               <div className={styles.env}>
                 <section>
                   <header><h3>Required <span>{requiredEnv.length}</span></h3><PublicCopyButton className={guideStyles.copy} value={requiredEnv.join("\n")} /></header>
@@ -184,7 +183,7 @@ export default function SetupPage() {
             </article>
 
             <article className={styles.chapter} id="verification">
-              <GuideHead number="05" label="Final check" title="Check the shared board." summary="Test the same thread from more than one client." />
+              <GuideHead title="Check the shared board." summary="Test the same thread from more than one client." />
               <ol className={styles.checks}>{checks.map((check) => <li key={check}>{check}</li>)}</ol>
             </article>
           </div>

@@ -12,7 +12,6 @@
 /* Hero */
 .hero { padding-top: clamp(56px, 11vh, 120px); }
 .hero h1 {
-  margin-top: clamp(20px, 3vh, 32px);
   font-family: var(--pub-display);
   font-size: clamp(2.5rem, 7.6vw, 6.25rem);
   font-weight: 400;
@@ -70,10 +69,8 @@
 }
 
 /* Part heading */
-.head > p:first-child > span { color: var(--pub-accent); }
 .head h2 {
   max-width: 17ch;
-  margin-top: 18px;
   font-family: var(--pub-display);
   font-size: clamp(2.1rem, 4.4vw, 3.6rem);
   font-weight: 400;
@@ -81,7 +78,7 @@
   line-height: 1.04;
   text-wrap: balance;
 }
-.head > p:not(:first-child) {
+.head > p {
   max-width: 34rem;
   margin-top: 16px;
   color: var(--pub-muted);

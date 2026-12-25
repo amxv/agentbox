@@ -266,10 +266,8 @@
 .agentbox-markdown :where(h5, h6) {
   margin-block: 1.6rem 0.7rem;
   color: var(--muted-foreground);
-  font-family: var(--pub-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
 .agentbox-markdown :where(strong, b) { font-weight: 600; }
@@ -356,9 +354,7 @@
   padding: 0.4rem 0.5rem 0.4rem 1rem;
   color: var(--muted-foreground);
   font-family: var(--pub-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
 }
 
 .agentbox-code-block {
@@ -409,11 +405,8 @@
 .agentbox-markdown th {
   position: relative;
   color: var(--muted-foreground);
-  font-family: var(--pub-mono);
-  font-size: 0.7rem;
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  font-size: 0.85rem;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -506,10 +499,8 @@
   overflow: hidden;
   color: var(--muted-foreground);
   font-family: var(--pub-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

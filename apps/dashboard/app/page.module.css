@@ -17,25 +17,7 @@
   padding-top: clamp(56px, 12vh, 132px);
   padding-bottom: clamp(32px, 5vh, 52px);
 }
-.heroLabel { animation: fade 900ms 80ms both; }
-.pulse {
-  position: relative;
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--pub-accent);
-}
-.pulse::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: var(--pub-accent);
-  animation: ring 2.6s var(--pub-ease) infinite;
-}
 .heroTitle {
-  margin-top: clamp(22px, 3.4vh, 38px);
   font-family: var(--pub-display);
   font-size: clamp(1.7rem, 8.9vw, 7.4rem);
   font-weight: 400;
@@ -179,7 +161,7 @@
   display: block;
   margin: 0;
   padding: 26px 0 0 var(--rail);
-  font-size: 11.5px;
+  font-size: 14px;
   line-height: 1.4;
 }
 .usedBy::before {
@@ -380,10 +362,6 @@
 @keyframes fade {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
-}
-@keyframes ring {
-  0% { opacity: .55; transform: scale(1); }
-  70%, 100% { opacity: 0; transform: scale(3.6); }
 }
 @keyframes arrive {
   from { opacity: 0; transform: translateY(18px); }
