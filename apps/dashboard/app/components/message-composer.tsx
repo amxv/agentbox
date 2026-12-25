@@ -126,7 +126,7 @@ export function PostFields({ post, placeholder, textRef, textClassName }: {
       />
 
       {post.files.length > 0 ? (
-        <ul className="grid shrink-0 gap-2" aria-label="Selected files">
+        <ul className="grid shrink-0 grid-cols-1 gap-2" aria-label="Selected files">
           {post.files.map((file, index) => (
             <li className="flex min-w-0 items-center gap-3 rounded-xl border bg-secondary/40 py-1.5 pr-1.5 pl-3" key={`${file.name}-${file.size}-${index}`}>
               <FileIcon className="size-4 shrink-0 text-muted-foreground" />

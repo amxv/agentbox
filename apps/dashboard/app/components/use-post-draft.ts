@@ -1,14 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   draftStorageKey,
   editDraft,
   EMPTY_DRAFT,
+  findFiles,
+  isDraftEmpty,
+  missingFiles,
+  moveDraft,
   NEW_THREAD_SLOT,
   removeDrafts,
   removePostedDraft,
   restoreDraft,
+  SHARED_SLOT,
   storeDraft,
   type PostDraft
 } from "@/lib/post-draft";
@@ -20,6 +25,7 @@ import {
   type UploadedAsset
 } from "./agentbox-write";
 import { usePanelSession } from "./panel-session";
+import { clearShares, forgetShares, loadSharedFiles } from "./shares";
 
 /** Saving a draft is best-effort: private browsing and full storage must not get in the way of posting. */
 function withStorage<T>(action: (storage: Storage) => T): T | undefined {
@@ -30,10 +36,14 @@ function withStorage<T>(action: (storage: Storage) => T): T | undefined {
   }
 }
 
-/** Removes saved drafts, so that none is left for the next person who signs in. */
-export function clearDrafts(exceptUserId?: string) {
+/** Removes saved drafts and what was shared from other apps, so that none is left for the next person who signs in. */
+export async function clearDrafts(exceptUserId?: string) {
   withStorage((storage) => removeDrafts(storage, exceptUserId));
+  await clearShares(exceptUserId);
 }
+
+/** Files on their way from the draft of a new thread to the draft of an existing one. */
+let movedFiles: { slot: string; files: File[] } | null = null;
 
 export type PostDraftState = ReturnType<typeof usePostDraft>;
 
@@ -43,6 +53,9 @@ export type PostDraftState = ReturnType<typeof usePostDraft>;
  * Text is saved on the device as it is typed. While the content stays the
  * same, trying again repeats the same request: same key, same uploads, and
  * the same new thread if that part already worked.
+ *
+ * Files are kept only for as long as the tab, except those that were shared
+ * from another app. A restored draft finds them again.
  *
  * Render it only once the session has loaded, and key the component by slot,
  * because the saved draft is read once.
@@ -55,12 +68,33 @@ export function usePostDraft(slot: string) {
     (storageKey && withStorage((storage) => restoreDraft(storage, storageKey))) || EMPTY_DRAFT
   ));
   const [files, setFiles] = useState<File[]>([]);
+  const [findingFiles, setFindingFiles] = useState(draft.fileNames.length > 0);
   const [busy, setBusy] = useState<"creating" | "posting" | null>(null);
   const [error, setError] = useState<{ title: string; detail: string } | null>(null);
   const uploads = useRef<UploadedAsset[] | null>(null);
   const running = useRef(false);
 
-  function save(next: PostDraft) {
+  const findDraftFiles = useEffectEvent(async () => {
+    const moved = movedFiles?.slot === slot ? movedFiles.files : [];
+    return findFiles(draft.fileNames, [...moved, ...await loadSharedFiles(draft.shareIds)]);
+  });
+  useEffect(() => {
+    if (!findingFiles) return;
+    let active = true;
+    void findDraftFiles().then((found) => {
+      if (!active) return;
+      movedFiles = null;
+      setFiles(found);
+      setFindingFiles(false);
+    });
+    return () => { active = false; };
+  }, [findingFiles]);
+
+  function save(changed: PostDraft) {
+    // An emptied draft is not kept, so the shares it came from would be left behind.
+    const emptied = changed.shareIds !== undefined && isDraftEmpty(changed);
+    if (emptied) void forgetShares(changed.shareIds);
+    const next = emptied ? { ...changed, shareIds: undefined } : changed;
     setDraft(next);
     if (storageKey) withStorage((storage) => storeDraft(storage, storageKey, next));
     return next;
@@ -96,9 +130,33 @@ export function usePostDraft(slot: string) {
     }
   }
 
+  /** Adds this draft to the one of an existing thread, and tells whether that was possible. The shares it came from go with it. */
+  function copyInto(threadId: string, from: PostDraft) {
+    if (!userId) return false;
+    const target = draftStorageKey(userId, threadId);
+    return withStorage((storage) => {
+      storeDraft(storage, target, moveDraft(from, restoreDraft(storage, target)));
+      return true;
+    }) ?? false;
+  }
+
+  function leaveTo(threadId: string) {
+    movedFiles = { slot: threadId, files };
+    setFiles([]);
+    save(EMPTY_DRAFT);
+  }
+
+  /** Moves everything written here to an existing thread's draft. */
+  function moveTo(threadId: string) {
+    const moved = copyInto(threadId, draft);
+    if (moved) leaveTo(threadId);
+    else setError({ title: "Could not add this to the thread", detail: "There is no room left on this device to save it." });
+    return moved;
+  }
+
   /** Creates the new thread, or picks up the one an earlier attempt created. */
   async function ensureThread(current: PostDraft) {
-    if (slot !== NEW_THREAD_SLOT) return { current, threadId: slot };
+    if (slot !== NEW_THREAD_SLOT && slot !== SHARED_SLOT) return { current, threadId: slot };
     if (current.threadId) return { current, threadId: current.threadId };
     const threadKey = current.threadKey ?? crypto.randomUUID();
     const started = save({ ...current, threadKey });
@@ -125,6 +183,7 @@ export function usePostDraft(slot: string) {
         setDraft(EMPTY_DRAFT);
         setFiles([]);
         if (storageKey) withStorage((storage) => removePostedDraft(storage, storageKey, postKey));
+        void forgetShares(current.shareIds);
         return { threadId, messageId: message.id };
       } catch (err) {
         // Prepared uploads expire after a few minutes. The next try sends the files again.
@@ -142,13 +201,18 @@ export function usePostDraft(slot: string) {
   function createEmpty() {
     return run("creating", async () => {
       const { current, threadId } = await ensureThread(draft);
-      if (userId) {
-        withStorage((storage) => storeDraft(storage, draftStorageKey(userId, threadId), { ...EMPTY_DRAFT, body: current.body, fileNames: current.fileNames }));
-      }
-      setFiles([]);
-      save(EMPTY_DRAFT);
+      copyInto(threadId, { ...current, title: "" });
+      leaveTo(threadId);
       return threadId;
     });
+  }
+
+  function discard() {
+    void forgetShares(draft.shareIds);
+    uploads.current = null;
+    setFiles([]);
+    setError(null);
+    save(EMPTY_DRAFT);
   }
 
   return {
@@ -156,19 +220,21 @@ export function usePostDraft(slot: string) {
     body: draft.body,
     files,
     /** Names of files chosen before a reload, which have to be chosen again. */
-    lostFileNames: files.length === 0 ? draft.fileNames : [],
+    lostFileNames: findingFiles ? [] : missingFiles(draft.fileNames, files),
     /** The thread exists already, and only its first post is missing. */
     threadCreated: Boolean(draft.threadId),
     hasContent: Boolean(draft.body.trim()) || files.length > 0,
     hasDraft: Boolean(draft.body.trim()) || draft.fileNames.length > 0,
-    busy,
+    busy: busy ?? (findingFiles ? "finding files" as const : null),
     error,
     setTitle: (title: string) => edit({ title }),
     setBody: (body: string) => edit({ body }),
     addFiles: (added: File[]) => { if (added.length > 0) changeFiles([...files, ...added]); },
     removeFile: (index: number) => changeFiles(files.filter((_, fileIndex) => fileIndex !== index)),
-    forgetLostFiles: () => changeFiles([]),
+    forgetLostFiles: () => changeFiles(files),
     post,
-    createEmpty
+    createEmpty,
+    moveTo,
+    discard
   };
 }

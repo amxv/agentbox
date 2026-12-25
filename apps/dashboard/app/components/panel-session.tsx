@@ -52,7 +52,7 @@ async function checkSession(): Promise<Session> {
   const person = auth && asPerson(auth);
   if (person) {
     signedIn = person;
-    clearDrafts(person.user_id);
+    void clearDrafts(person.user_id);
     void confirmPerson(person);
   }
   return { auth: person, confirmed: true };

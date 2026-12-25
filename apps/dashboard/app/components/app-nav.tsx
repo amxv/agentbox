@@ -90,7 +90,7 @@ export function AppNav() {
       await signOutSession();
       clearCache();
       clearShownThreads();
-      clearDrafts();
+      await clearDrafts();
       await wipeSavedCopies();
       clear();
       window.location.href = "/login";

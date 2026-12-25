@@ -3,6 +3,13 @@ import type { NextConfig } from "next";
 const backendUrl = process.env.AGENTBOX_BACKEND_URL ?? process.env.AGENTBOX_GO_BACKEND_URL;
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [
+      // `public/sw.js` receives what Android users share. This answers when it isn't
+      // running yet, and the board says so. A redirect never reads what was sent.
+      { source: "/share-target", destination: "/threads?share=failed", statusCode: 303 }
+    ];
+  },
   async rewrites() {
     const routes = [
       {
