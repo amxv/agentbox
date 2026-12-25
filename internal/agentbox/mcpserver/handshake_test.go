@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -85,5 +86,25 @@ func TestHandshakeHandlerListsTheSameToolsAndRefusesToRunThem(t *testing.T) {
 		if !strings.Contains(response.Body.String(), "requires authentication") || strings.Contains(response.Body.String(), `"result"`) {
 			t.Fatalf("%s: status=%d body=%s", body, response.Code, response.Body)
 		}
+	}
+}
+
+// Assistants load the instructions into every conversation, so they are kept
+// short.
+func TestInstructionsAreSentOnConnectingAndAreShort(t *testing.T) {
+	const initialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`
+	recorder := httptest.NewRecorder()
+	NewHandshakeHandler().ServeHTTP(recorder, mcpPost(initialize))
+	var response struct {
+		Result struct {
+			Instructions string `json:"instructions"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("%v: %s", err, recorder.Body)
+	}
+	words := len(strings.Fields(response.Result.Instructions))
+	if words == 0 || words > 120 {
+		t.Fatalf("instructions have %d words, want 1 to 120: %q", words, response.Result.Instructions)
 	}
 }

@@ -49,7 +49,9 @@ func NewServer(cfg config.Config, svc *service.Service) *Server {
 		store = svc.OAuthStore()
 	}
 	server.oauth = oauth.New(oauth.Config{Issuer: issuer, ServiceName: "Agentbox", SigningKey: cfg.OAuthSigningKey(), DCRRedirectHosts: cfg.OAuthDCRRedirectHosts}, store, server.oauthSession)
-	server.routes()
+	for _, route := range server.routes() {
+		server.mux.HandleFunc(route.pattern, route.handler)
+	}
 	return server
 }
 
@@ -91,56 +93,7 @@ func (s *Server) hasOwnerBrowserMaintenanceAccess(r *http.Request) bool {
 	return authContext.SubjectType == types.AuthSubjectUserSession && authContext.IsOwner && strings.TrimSpace(authContext.SessionID) != ""
 }
 
-func (s *Server) routes() {
-	s.mux.HandleFunc("/api/health", s.health)
-	s.mux.HandleFunc("/api/auth/login", s.authLogin)
-	s.mux.HandleFunc("/api/auth/owner/setup", s.authOwnerSetup)
-	s.mux.HandleFunc("/api/auth/invitations/inspect", s.authInvitationInspect)
-	s.mux.HandleFunc("/api/auth/invitations/register", s.authInvitationRegister)
-	s.mux.HandleFunc("/api/auth/password-reset/inspect", s.authPasswordResetInspect)
-	s.mux.HandleFunc("/api/auth/password-reset/complete", s.authPasswordResetComplete)
-	s.mux.HandleFunc("/api/auth/logout", s.authLogout)
-	s.mux.HandleFunc("/api/auth/me", s.authMe)
-	s.mux.HandleFunc("/api/me", s.authMe)
-	s.mux.HandleFunc("/api/me/teams", s.myTeams)
-	s.mux.HandleFunc("/api/me/read-all", s.readAll)
-	s.mux.HandleFunc("/api/auth/cli/authorize", s.authCLIAuthorize)
-	s.mux.HandleFunc("/api/auth/cli/exchange", s.authCLIExchange)
-	s.mux.HandleFunc("/api/admin/owner/setup-token", s.adminOwnerSetupToken)
-	s.mux.HandleFunc("/api/admin/uploads/cleanup", s.adminUploadCleanup)
-	s.mux.HandleFunc("/api/owner/invitations", s.ownerInvitations)
-	s.mux.HandleFunc("/api/owner/invitations/", s.ownerInvitation)
-	s.mux.HandleFunc("/api/owner/users", s.ownerUsers)
-	s.mux.HandleFunc("/api/owner/users/", s.ownerUserAction)
-	s.mux.HandleFunc("/api/owner/credentials", s.ownerCredentials)
-	s.mux.HandleFunc("/api/owner/credentials/", s.ownerCredential)
-	s.mux.HandleFunc("/api/owner/content/threads", s.ownerContentThreads)
-	s.mux.HandleFunc("/api/owner/content/search", s.ownerContentSearch)
-	s.mux.HandleFunc("/api/owner/content/threads/", s.ownerContentThread)
-	s.mux.HandleFunc("/api/owner/content/assets/", s.ownerContentAsset)
-	s.mux.HandleFunc("/api/owner/teams", s.ownerTeams)
-	s.mux.HandleFunc("/api/owner/teams/", s.ownerTeam)
-	s.mux.HandleFunc("/api/keys", s.keys)
-	s.mux.HandleFunc("/api/keys/", s.key)
-	s.mux.HandleFunc("/api/raycast-installations", s.raycastInstallations)
-	s.mux.HandleFunc("/api/onboarding", s.onboarding)
-	s.mux.HandleFunc("/api/onboarding/skip", s.onboardingSkip)
-	s.mux.HandleFunc("/api/onboarding/connectors/", s.onboardingConnector)
-	s.mux.HandleFunc("/api/threads", s.threads)
-	s.mux.HandleFunc("/api/threads/", s.threadSubroutes)
-	s.mux.HandleFunc("/api/messages/", s.messageSubroutes)
-	s.mux.HandleFunc("/api/public/threads/", s.publicThreadSubroutes)
-	s.mux.HandleFunc("/api/assets/", s.assetSubroutes)
-	s.mux.Handle("/api/mcp", s.mcpHandler())
-	s.mux.HandleFunc("/api/oauth/grants", s.oauthGrants)
-	s.mux.HandleFunc("/api/oauth/grants/", s.oauthGrant)
-	s.mux.Handle(oauth.BasePath, s.oauth)
-}
-
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	if !method(w, r, http.MethodGet) {
-		return
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":      true,
 		"service": "agentbox",

@@ -1,0 +1,171 @@
+/* API docs: a reference to scan and copy from, so headings are plain and the text column is narrow. */
+
+.hero { padding-block: clamp(48px, 9vh, 96px) clamp(48px, 7vw, 88px); }
+.hero h1 {
+  font-family: var(--pub-display);
+  font-size: clamp(2.5rem, 7vw, 5rem);
+  font-weight: 400;
+  letter-spacing: -.035em;
+  line-height: 1;
+}
+.hero > p {
+  max-width: 38rem;
+  margin-top: clamp(20px, 3vh, 30px);
+  color: var(--pub-muted);
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  line-height: 1.62;
+  text-wrap: pretty;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  margin-top: 30px;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: clamp(40px, 7vw, 104px);
+  align-items: start;
+  padding-bottom: clamp(84px, 12vw, 150px);
+}
+.contents {
+  position: sticky;
+  top: 100px;
+  display: grid;
+  color: var(--pub-muted);
+  font-size: 14.5px;
+}
+.contents a { padding-block: 6px; transition: color 160ms ease; }
+.contents a:hover { color: var(--pub-ink); }
+
+.body {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(64px, 7vw, 92px);
+}
+
+/* Sections */
+.section { min-width: 0; scroll-margin-top: 96px; }
+.section > h2 {
+  font-family: var(--pub-display);
+  font-size: clamp(1.9rem, 3.4vw, 2.6rem);
+  font-weight: 400;
+  letter-spacing: -.025em;
+  line-height: 1.1;
+}
+.section > * + * { margin-top: 22px; }
+.section p {
+  max-width: 42rem;
+  color: var(--pub-muted);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.section p a {
+  color: var(--pub-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--pub-line-strong);
+  text-underline-offset: 3px;
+}
+.section p a:hover { text-decoration-color: currentColor; }
+.section :is(p, td) code {
+  color: var(--pub-ink);
+  font-family: var(--pub-mono);
+  font-size: .86em;
+  overflow-wrap: anywhere;
+}
+
+.response {
+  padding: 2px 0 2px 18px;
+  overflow-x: auto;
+  border-left: 2px solid var(--pub-line-strong);
+  color: var(--pub-muted);
+  font-family: var(--pub-mono);
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Errors */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.table th {
+  padding: 0 20px 10px 0;
+  color: var(--pub-muted);
+  font-weight: 500;
+  text-align: left;
+}
+.table td {
+  padding: 12px 20px 12px 0;
+  border-top: 1px solid var(--pub-line);
+  vertical-align: baseline;
+}
+.table td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.table td code { white-space: nowrap; }
+.table td:last-child { padding-right: 0; color: var(--pub-muted); }
+
+/* Limits */
+.limits { font-size: 14.5px; line-height: 1.55; }
+.limits > div {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 2px 20px;
+  padding-block: 12px;
+  border-top: 1px solid var(--pub-line);
+}
+.limits dd { color: var(--pub-muted); }
+
+/* Routes */
+.group { padding-top: 14px; }
+.group h3 { font-size: 17px; font-weight: 560; letter-spacing: -.01em; }
+.group > p { margin-top: 2px; font-size: 14.5px; }
+.group ul { margin-top: 14px; padding: 0; list-style: none; }
+.group li {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 2px 24px;
+  align-items: baseline;
+  padding-block: 10px;
+  border-top: 1px solid var(--pub-line);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.group li code { font-family: var(--pub-mono); font-size: 12.5px; overflow-wrap: anywhere; }
+.group li b { font-weight: 600; }
+.group li span { color: var(--pub-muted); }
+
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .contents {
+    position: static;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    column-gap: 20px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--pub-line);
+  }
+  .contents a { padding-block: 10px; }
+}
+
+@media (max-width: 760px) {
+  /* The copy button is always visible on phones, so the code starts below it. */
+  .section button + pre { padding-top: 52px; }
+}
+
+@media (max-width: 640px) {
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table :is(tbody, tr, td) { display: block; }
+  .table tr { padding-block: 14px; border-top: 1px solid var(--pub-line); }
+  .table td { padding: 0; border: 0; }
+  .table td:first-child, .table td:nth-child(2) { display: inline; }
+  .table td:first-child { margin-right: 10px; }
+  .table td:last-child { margin-top: 4px; }
+  .limits > div, .group li { grid-template-columns: minmax(0, 1fr); }
+}

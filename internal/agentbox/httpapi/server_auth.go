@@ -160,9 +160,6 @@ func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) authMe(w http.ResponseWriter, r *http.Request) {
-	if !method(w, r, http.MethodGet) {
-		return
-	}
 	authContext, ok := s.requireAuth(w, r)
 	if !ok {
 		return

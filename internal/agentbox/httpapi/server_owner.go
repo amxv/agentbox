@@ -381,9 +381,6 @@ func (s *Server) myTeams(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !method(w, r, http.MethodGet) {
-		return
-	}
 	teams, err := s.service.ListMyTeams(r.Context(), *authContext)
 	if err != nil {
 		writeServiceError(w, r, err)

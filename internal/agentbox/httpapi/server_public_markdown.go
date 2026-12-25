@@ -12,7 +12,9 @@ import (
 	"agentbox/internal/agentbox/types"
 )
 
-func (s *Server) publicThreadMarkdown(w http.ResponseWriter, r *http.Request, token string) {
+func (s *Server) publicThreadMarkdown(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	token := r.PathValue("token")
 	thread, err := s.service.GetPublicThread(r.Context(), token)
 	if err != nil {
 		writeServiceError(w, r, err)

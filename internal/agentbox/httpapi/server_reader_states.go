@@ -6,10 +6,7 @@ import (
 	"agentbox/internal/agentbox/types"
 )
 
-func (s *Server) threadReaderState(w http.ResponseWriter, r *http.Request, threadID string) {
-	if !method(w, r, http.MethodPatch) {
-		return
-	}
+func (s *Server) threadReaderState(w http.ResponseWriter, r *http.Request) {
 	authContext, ok := s.requireAuth(w, r)
 	if !ok {
 		return
@@ -19,7 +16,7 @@ func (s *Server) threadReaderState(w http.ResponseWriter, r *http.Request, threa
 		writeServiceError(w, r, err)
 		return
 	}
-	reader, err := s.service.UpdateReaderState(r.Context(), *authContext, threadID, change)
+	reader, err := s.service.UpdateReaderState(r.Context(), *authContext, r.PathValue("thread_id"), change)
 	if err != nil {
 		writeServiceError(w, r, err)
 		return
@@ -28,9 +25,6 @@ func (s *Server) threadReaderState(w http.ResponseWriter, r *http.Request, threa
 }
 
 func (s *Server) readAll(w http.ResponseWriter, r *http.Request) {
-	if !method(w, r, http.MethodPost) {
-		return
-	}
 	authContext, ok := s.requireAuth(w, r)
 	if !ok {
 		return
