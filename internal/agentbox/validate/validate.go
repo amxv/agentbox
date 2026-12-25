@@ -9,7 +9,10 @@ import (
 	"agentbox/internal/agentbox/types"
 )
 
-const maxThreadTitleCharacters = 200
+const (
+	maxThreadTitleCharacters    = 200
+	maxIdempotencyKeyCharacters = 200
+)
 
 func CreateThreadTitle(title string) error {
 	if title == "" {
@@ -26,6 +29,16 @@ func CreateThreadTitle(title string) error {
 
 func MessageBody(body string) error {
 	return storableText("body", body)
+}
+
+func IdempotencyKey(key string) error {
+	if err := storableText("idempotency key", key); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(key) > maxIdempotencyKeyCharacters {
+		return types.InvalidArgument("idempotency key must be at most " + strconv.Itoa(maxIdempotencyKeyCharacters) + " characters. Use a UUID.")
+	}
+	return nil
 }
 
 // storableText rejects text that PostgreSQL cannot store.

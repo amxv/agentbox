@@ -129,6 +129,7 @@ func (s *Server) build() *mcp.Server {
 			"title":             map[string]any{"type": "string", "minLength": 1, "maxLength": 200},
 			"initial_message":   map[string]any{"type": "string"},
 			"body_content_type": map[string]any{"type": "string", "enum": []string{"auto", "text/plain", "text/markdown"}},
+			"idempotency_key":   idempotencyKeySchema("thread"),
 		}, []string{"title"}),
 		OutputSchema: objectSchema(map[string]any{
 			"thread":  map[string]any{},
@@ -156,6 +157,7 @@ func (s *Server) build() *mcp.Server {
 				"required":             []string{"download_url", "file_id"},
 				"additionalProperties": false,
 			},
+			"idempotency_key": idempotencyKeySchema("message"),
 		}, []string{"thread_id"}),
 		OutputSchema: objectSchema(map[string]any{
 			"message": map[string]any{},
@@ -334,18 +336,19 @@ func (s *Server) createThread(ctx context.Context, req *mcp.CallToolRequest) (*m
 		Title           string  `json:"title"`
 		InitialMessage  *string `json:"initial_message"`
 		BodyContentType *string `json:"body_content_type"`
+		IdempotencyKey  string  `json:"idempotency_key"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
 		return errorResult(req, err), nil
 	}
 	if input.InitialMessage != nil {
-		thread, message, err := s.svc.CreateThreadWithMessage(ctx, s.auth, input.Title, *input.InitialMessage, input.BodyContentType)
+		thread, message, err := s.svc.CreateThreadWithMessage(ctx, s.auth, input.Title, *input.InitialMessage, input.BodyContentType, input.IdempotencyKey)
 		if err != nil {
 			return errorResult(req, err), nil
 		}
 		return result("Created Agentbox thread with initial message.", map[string]any{"thread": thread, "message": message}), nil
 	}
-	thread, err := s.svc.CreateThread(ctx, s.auth, input.Title)
+	thread, err := s.svc.CreateThread(ctx, s.auth, input.Title, input.IdempotencyKey)
 	if err != nil {
 		return errorResult(req, err), nil
 	}
@@ -358,6 +361,7 @@ func (s *Server) postMessage(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		Body            string          `json:"body"`
 		BodyContentType *string         `json:"body_content_type"`
 		File            json.RawMessage `json:"file"`
+		IdempotencyKey  string          `json:"idempotency_key"`
 	}
 	if err := decodeArgs(req, &raw); err != nil {
 		return errorResult(req, err), nil
@@ -375,6 +379,7 @@ func (s *Server) postMessage(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		Body:            raw.Body,
 		BodyContentType: raw.BodyContentType,
 		File:            file,
+		IdempotencyKey:  raw.IdempotencyKey,
 	})
 	if err != nil {
 		return errorResult(req, err), nil
@@ -492,6 +497,14 @@ func objectSchema(properties map[string]any, required []string) map[string]any {
 		schema["required"] = required
 	}
 	return schema
+}
+
+func idempotencyKeySchema(created string) map[string]any {
+	return map[string]any{
+		"type":        "string",
+		"maxLength":   200,
+		"description": "Optional. A new UUID for each " + created + ". If a call fails or times out, call again with the same key and the same arguments: only one " + created + " is made, and you get that one back.",
+	}
 }
 
 func attachmentSummarySchema() map[string]any {

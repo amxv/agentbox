@@ -124,17 +124,25 @@ func normalizeThreadFilter(filter *string, teamRef *string) error {
 	return nil
 }
 
-func (s *Service) CreateThread(ctx context.Context, auth types.AuthContext, title string) (types.Thread, error) {
+func (s *Service) CreateThread(ctx context.Context, auth types.AuthContext, title string, idempotencyKey ...string) (types.Thread, error) {
 	if err := requireScope(auth, "threads:write"); err != nil {
 		return types.Thread{}, err
 	}
 	if err := validate.CreateThreadTitle(title); err != nil {
 		return types.Thread{}, err
 	}
-	return s.repo.CreateThread(ctx, auth.UserID, title, auth)
+	once, err := newIdempotencyKey(optionalKey(idempotencyKey), nil, sentContent{Title: title})
+	if err != nil {
+		return types.Thread{}, err
+	}
+	created, err := s.createThreadOnce(ctx, auth, once, func() (types.ThreadWithMessages, error) {
+		thread, err := s.repo.CreateThread(ctx, auth.UserID, title, auth, once)
+		return types.ThreadWithMessages{Thread: thread}, err
+	})
+	return created.Thread, err
 }
 
-func (s *Service) CreateThreadWithMessage(ctx context.Context, auth types.AuthContext, title string, body string, bodyContentType *string) (types.Thread, types.Message, error) {
+func (s *Service) CreateThreadWithMessage(ctx context.Context, auth types.AuthContext, title string, body string, bodyContentType *string, idempotencyKey ...string) (types.Thread, types.Message, error) {
 	if err := requireScope(auth, "threads:write"); err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
@@ -148,7 +156,18 @@ func (s *Service) CreateThreadWithMessage(ctx context.Context, auth types.AuthCo
 	if err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
-	return s.repo.CreateThreadWithMessage(ctx, auth.UserID, title, auth, body, &resolvedContentType)
+	once, err := newIdempotencyKey(optionalKey(idempotencyKey), bodyContentType, sentContent{Title: title, Body: &body})
+	if err != nil {
+		return types.Thread{}, types.Message{}, err
+	}
+	created, err := s.createThreadOnce(ctx, auth, once, func() (types.ThreadWithMessages, error) {
+		thread, message, err := s.repo.CreateThreadWithMessage(ctx, auth.UserID, title, auth, body, &resolvedContentType, once)
+		return types.ThreadWithMessages{Thread: thread, Messages: []types.Message{message}}, err
+	})
+	if err != nil {
+		return types.Thread{}, types.Message{}, err
+	}
+	return created.Thread, created.Messages[0], nil
 }
 
 func (s *Service) GetThread(ctx context.Context, auth types.AuthContext, threadID string) (*types.ThreadWithMessages, error) {

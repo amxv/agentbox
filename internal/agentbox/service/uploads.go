@@ -43,20 +43,29 @@ func (s *Service) PostMessage(ctx context.Context, auth types.AuthContext, param
 		return types.Message{}, err
 	}
 
+	// Look for a repeat before touching any file: its uploads are already used.
+	once, err := params.idempotencyKey()
+	if err != nil {
+		return types.Message{}, err
+	}
+	if earlier, err := s.repeatedMessage(ctx, auth, once); err != nil || earlier != nil {
+		return valueOf(earlier), err
+	}
+
 	newAssets := []types.NewAsset{}
+	cleanupAndReturn := func(cause error) (types.Message, error) {
+		return s.failedPost(ctx, auth, once, newAssets, cause)
+	}
 	if params.File != nil {
 		asset, err := s.assets.UploadChatGPTFile(ctx, auth.UserID, params.ThreadID, *params.File)
 		if err != nil {
-			return types.Message{}, err
+			return cleanupAndReturn(err)
 		}
 		newAssets = append(newAssets, asset)
 	}
-	cleanupAndReturn := func(cause error) (types.Message, error) {
-		return types.Message{}, s.compensateUploadedAssets(ctx, newAssets, cause)
-	}
 
 	if len(params.UploadedAssets) == 0 {
-		message, err := s.repo.PostMessage(ctx, auth.UserID, params.ThreadID, auth, params.Body, &bodyContentType, newAssets)
+		message, err := s.repo.PostMessage(ctx, auth.UserID, params.ThreadID, auth, params.Body, &bodyContentType, newAssets, once)
 		if err != nil {
 			return cleanupAndReturn(err)
 		}
@@ -67,7 +76,7 @@ func (s *Service) PostMessage(ctx context.Context, auth types.AuthContext, param
 	if err != nil {
 		return cleanupAndReturn(err)
 	}
-	message, err := s.repo.PostMessageWithFinalizedUploads(ctx, auth.UserID, params.ThreadID, auth, params.Body, &bodyContentType, newAssets, finalized, pendingUploadIDs, token)
+	message, err := s.repo.PostMessageWithFinalizedUploads(ctx, auth.UserID, params.ThreadID, auth, params.Body, &bodyContentType, newAssets, finalized, pendingUploadIDs, token, once)
 	if err != nil {
 		// Commit failures are deliberately not followed by eager final-object
 		// deletion: the commit outcome can be ambiguous. The pre-registered
@@ -92,7 +101,7 @@ func (s *Service) PostMessageWithAsset(ctx context.Context, auth types.AuthConte
 	if err := requireScope(auth, "threads:write"); err != nil {
 		return types.Message{}, err
 	}
-	if len(params.Bytes) > 0 || params.FileName != "" {
+	if params.hasAsset() {
 		if err := requireScope(auth, "assets:write"); err != nil {
 			return types.Message{}, err
 		}
@@ -114,8 +123,15 @@ func (s *Service) PostMessageWithAsset(ctx context.Context, auth types.AuthConte
 	if err != nil {
 		return types.Message{}, err
 	}
+	once, err := params.idempotencyKey()
+	if err != nil {
+		return types.Message{}, err
+	}
+	if earlier, err := s.repeatedMessage(ctx, auth, once); err != nil || earlier != nil {
+		return valueOf(earlier), err
+	}
 	newAssets := []types.NewAsset{}
-	if len(params.Bytes) > 0 || params.FileName != "" {
+	if params.hasAsset() {
 		asset, err := s.assets.UploadAssetBytes(ctx, assets.UploadBytesParams{
 			UserID:   auth.UserID,
 			ThreadID: params.ThreadID,
@@ -124,13 +140,13 @@ func (s *Service) PostMessageWithAsset(ctx context.Context, auth types.AuthConte
 			MimeType: params.MimeType,
 		})
 		if err != nil {
-			return types.Message{}, err
+			return s.failedPost(ctx, auth, once, nil, err)
 		}
 		newAssets = append(newAssets, asset)
 	}
-	message, err := s.repo.PostMessage(ctx, auth.UserID, params.ThreadID, auth, params.Body, &bodyContentType, newAssets)
+	message, err := s.repo.PostMessage(ctx, auth.UserID, params.ThreadID, auth, params.Body, &bodyContentType, newAssets, once)
 	if err != nil {
-		return types.Message{}, s.compensateUploadedAssets(ctx, newAssets, err)
+		return s.failedPost(ctx, auth, once, newAssets, err)
 	}
 	return message, nil
 }
@@ -249,6 +265,9 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 	targets := make([]types.UploadFinalizationTarget, 0, len(ids))
 	for _, id := range ids {
 		upload, ok := byID[id]
+		if ok && upload.Status == "finalizing" {
+			return nil, nil, nil, "", uploadFinalizing(nil)
+		}
 		if !ok || upload.ConsumedAt != nil || upload.Status != "pending" || !sha256HexPattern.MatchString(upload.ExpectedSHA256) {
 			return nil, nil, nil, "", CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "Upload was not found, is not pending, or has already been used."}
 		}
@@ -260,7 +279,7 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 	token := "fin_" + uuid.NewString()
 	claimed, err := s.repo.ClaimPendingUploadsForFinalization(ctx, auth.UserID, threadID, auth, token, targets)
 	if errors.Is(err, types.ErrPendingUploadFinalizing) {
-		return nil, nil, nil, "", CodedError{Code: "UPLOAD_FINALIZING", Message: "One or more uploads are already being finalized.", Err: err}
+		return nil, nil, nil, "", uploadFinalizing(err)
 	}
 	if errors.Is(err, types.ErrPendingUploadUnavailable) || errors.Is(err, types.ErrThreadNotFound) {
 		return nil, nil, nil, "", CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "One or more uploads expired, changed, or lost authorization before finalization.", Err: err}
@@ -322,6 +341,10 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 	return claimed, copied, ids, token, nil
 }
 
+func uploadFinalizing(cause error) error {
+	return CodedError{Code: "UPLOAD_FINALIZING", Message: "One or more uploads are already being finalized.", Err: cause}
+}
+
 func verifyUploadObject(upload types.PendingUpload, metadata assets.ObjectMetadata) error {
 	if metadata.SizeBytes != upload.SizeBytes {
 		return fmt.Errorf("uploaded object size %d does not match the signed size %d", metadata.SizeBytes, upload.SizeBytes)
@@ -379,10 +402,7 @@ func normalizeContentType(value string) string {
 	return value
 }
 
-func (s *Service) compensateUploadedAssets(ctx context.Context, uploaded []types.NewAsset, cause error) error {
-	if len(uploaded) == 0 {
-		return cause
-	}
+func (s *Service) deleteUploadedAssets(ctx context.Context, uploaded []types.NewAsset) error {
 	cleanupErrors := []string{}
 	for _, asset := range uploaded {
 		if err := s.assets.DeleteAssetObject(ctx, asset.StorageKey); err != nil {
@@ -390,9 +410,9 @@ func (s *Service) compensateUploadedAssets(ctx context.Context, uploaded []types
 		}
 	}
 	if len(cleanupErrors) == 0 {
-		return cause
+		return nil
 	}
-	return fmt.Errorf("%w; uploaded-object cleanup also failed: %s", cause, strings.Join(cleanupErrors, "; "))
+	return errors.New(strings.Join(cleanupErrors, "; "))
 }
 
 func (s *Service) SignedAssetDownloadURL(ctx context.Context, auth types.AuthContext, assetID string, expiresInSeconds int) (string, error) {

@@ -17,6 +17,10 @@ import (
 	"agentbox/internal/agentbox/validate"
 )
 
+// idempotencyKeyHeader names a request that creates a thread or message, so
+// that sending it again returns the first result.
+const idempotencyKeyHeader = "Idempotency-Key"
+
 func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -77,7 +81,7 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if input.InitialMessage != nil {
-			thread, message, err := s.service.CreateThreadWithMessage(r.Context(), *authContext, input.Title, *input.InitialMessage, input.BodyContentType)
+			thread, message, err := s.service.CreateThreadWithMessage(r.Context(), *authContext, input.Title, *input.InitialMessage, input.BodyContentType, r.Header.Get(idempotencyKeyHeader))
 			if err != nil {
 				writeServiceError(w, r, err)
 				return
@@ -85,7 +89,7 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusCreated, map[string]any{"thread": thread, "message": message})
 			return
 		}
-		thread, err := s.service.CreateThread(r.Context(), *authContext, input.Title)
+		thread, err := s.service.CreateThread(r.Context(), *authContext, input.Title, r.Header.Get(idempotencyKeyHeader))
 		if err != nil {
 			writeServiceError(w, r, err)
 			return
@@ -335,6 +339,7 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request, threadID st
 		Body:            body,
 		BodyContentType: input.BodyContentType,
 		UploadedAssets:  input.UploadedAssets,
+		IdempotencyKey:  r.Header.Get(idempotencyKeyHeader),
 	})
 	if err != nil {
 		writeServiceError(w, r, err)
@@ -397,6 +402,7 @@ func (s *Server) postMessageMultipart(w http.ResponseWriter, r *http.Request, au
 		Bytes:           bytes,
 		FileName:        fileName,
 		MimeType:        mimeType,
+		IdempotencyKey:  r.Header.Get(idempotencyKeyHeader),
 	})
 	if err != nil {
 		writeServiceError(w, r, err)

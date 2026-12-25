@@ -35,9 +35,11 @@ type Repository interface {
 	AcquireAssetSigningLease(ctx context.Context, userID string, assetID string) (types.AssetAuthorizationLease, error)
 	ListThreadsPage(ctx context.Context, userID string, params types.ThreadListParams) (types.ThreadPage, error)
 	SearchThreadsPage(ctx context.Context, userID string, params types.SearchThreadParams) (types.SearchThreadPage, error)
-	CreateThread(ctx context.Context, userID string, title string, auth types.AuthContext) (types.Thread, error)
-	CreateThreadWithMessage(ctx context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string) (types.Thread, types.Message, error)
+	CreateThread(ctx context.Context, userID string, title string, auth types.AuthContext, once ...types.IdempotencyKey) (types.Thread, error)
+	CreateThreadWithMessage(ctx context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string, once ...types.IdempotencyKey) (types.Thread, types.Message, error)
 	GetThread(ctx context.Context, userID string, threadID string) (*types.ThreadWithMessages, error)
+	FindIdempotentMessage(ctx context.Context, userID string, key string) (*types.IdempotentWrite, error)
+	FindIdempotentThread(ctx context.Context, userID string, key string) (*types.IdempotentWrite, error)
 	GetThreadMessagesAfter(ctx context.Context, userID string, threadID string, after int64, limit int) (*types.ThreadMessagesPage, error)
 	GetThreadActivity(ctx context.Context, userID string, threadID string) (string, error)
 	GetThreadDisplayPreference(ctx context.Context, userID string, threadID string) (types.ThreadDisplayPreference, error)
@@ -63,8 +65,8 @@ type Repository interface {
 	MarkPendingUploadsConsumed(ctx context.Context, userID string, threadID string, uploadIDs []string, actor types.AuthContext) error
 	ClaimPendingUploadsForFinalization(ctx context.Context, userID string, threadID string, actor types.AuthContext, token string, targets []types.UploadFinalizationTarget) ([]types.PendingUpload, error)
 	ReleasePendingUploadsFinalization(ctx context.Context, userID string, threadID string, actor types.AuthContext, token string, uploadIDs []string, rejectReason string) error
-	PostMessage(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, assets []types.NewAsset) (types.Message, error)
-	PostMessageWithFinalizedUploads(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, assets []types.NewAsset, finalizedUploads []types.NewAsset, pendingUploadIDs []string, token string) (types.Message, error)
+	PostMessage(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, assets []types.NewAsset, once ...types.IdempotencyKey) (types.Message, error)
+	PostMessageWithFinalizedUploads(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, assets []types.NewAsset, finalizedUploads []types.NewAsset, pendingUploadIDs []string, token string, once ...types.IdempotencyKey) (types.Message, error)
 	ListUploadCleanupCandidates(ctx context.Context, limit int) ([]types.UploadCleanupCandidate, error)
 	MarkUploadCleanupSuccess(ctx context.Context, cleanupID string) error
 	MarkUploadCleanupFailure(ctx context.Context, cleanupID string, message string) error
@@ -601,6 +603,7 @@ type PostMessageParams struct {
 	BodyContentType *string
 	File            *assets.ChatGPTFileInput
 	UploadedAssets  []types.UploadedAssetReference
+	IdempotencyKey  string
 }
 
 type PostMessageWithAssetParams struct {
@@ -610,6 +613,11 @@ type PostMessageWithAssetParams struct {
 	Bytes           []byte
 	FileName        string
 	MimeType        *string
+	IdempotencyKey  string
+}
+
+func (params PostMessageWithAssetParams) hasAsset() bool {
+	return len(params.Bytes) > 0 || params.FileName != ""
 }
 
 type CodedError = types.CodedError

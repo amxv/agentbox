@@ -265,11 +265,11 @@ func (m *MemoryRepository) ReleasePendingUploadsFinalization(_ context.Context, 
 	return nil
 }
 
-func (m *MemoryRepository) PostMessage(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset) (types.Message, error) {
-	return m.postMessageUnchecked(ctx, userID, threadID, auth, body, bodyContentType, newAssets)
+func (m *MemoryRepository) PostMessage(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, once ...types.IdempotencyKey) (types.Message, error) {
+	return m.postMessageUnchecked(ctx, userID, threadID, auth, body, bodyContentType, newAssets, optionalIdempotencyKey(once))
 }
 
-func (m *MemoryRepository) PostMessageWithFinalizedUploads(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, finalizedUploads []types.NewAsset, pendingUploadIDs []string, token string) (types.Message, error) {
+func (m *MemoryRepository) PostMessageWithFinalizedUploads(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, finalizedUploads []types.NewAsset, pendingUploadIDs []string, token string, once ...types.IdempotencyKey) (types.Message, error) {
 	if !m.liveActor(auth) || len(finalizedUploads) != len(pendingUploadIDs) {
 		return types.Message{}, types.ErrPendingUploadUnavailable
 	}
@@ -294,7 +294,7 @@ func (m *MemoryRepository) PostMessageWithFinalizedUploads(ctx context.Context, 
 		pendingIndexes = append(pendingIndexes, found)
 	}
 	allAssets := append(append([]types.NewAsset(nil), newAssets...), finalizedUploads...)
-	message, err := m.postMessageUnchecked(ctx, userID, threadID, auth, body, bodyContentType, allAssets)
+	message, err := m.postMessageUnchecked(ctx, userID, threadID, auth, body, bodyContentType, allAssets, optionalIdempotencyKey(once))
 	if err != nil {
 		return types.Message{}, err
 	}
@@ -315,7 +315,7 @@ func (m *MemoryRepository) PostMessageWithFinalizedUploads(ctx context.Context, 
 	return message, nil
 }
 
-func (m *MemoryRepository) postMessageUnchecked(_ context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset) (types.Message, error) {
+func (m *MemoryRepository) postMessageUnchecked(_ context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, once types.IdempotencyKey) (types.Message, error) {
 	var threadIndex = -1
 	for i, thread := range m.Threads {
 		if thread.ID == threadID && m.normalThreadAccess(thread, userID) != nil {
@@ -325,6 +325,9 @@ func (m *MemoryRepository) postMessageUnchecked(_ context.Context, userID string
 	}
 	if threadIndex < 0 {
 		return types.Message{}, types.ErrThreadNotFound
+	}
+	if m.idempotentWrite("messages", userID, once.Key) != nil {
+		return types.Message{}, types.ErrIdempotencyKeyUsed
 	}
 	now := isoMillis(time.Now())
 	message := types.Message{
@@ -350,6 +353,7 @@ func (m *MemoryRepository) postMessageUnchecked(_ context.Context, userID string
 		message.Position = 1
 	}
 	m.Messages = append(m.Messages, message)
+	m.saveIdempotentWrite("messages", userID, once, message.ID)
 	m.Threads[threadIndex].UpdatedAt = isoMillis(time.Now())
 	for index, asset := range newAssets {
 		createdAsset := types.Asset{

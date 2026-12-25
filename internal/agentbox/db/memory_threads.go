@@ -601,7 +601,11 @@ func (m *MemoryRepository) GetOwnerContentAsset(_ context.Context, assetID strin
 	return nil, nil
 }
 
-func (m *MemoryRepository) CreateThread(_ context.Context, userID string, title string, auth types.AuthContext) (types.Thread, error) {
+func (m *MemoryRepository) CreateThread(_ context.Context, userID string, title string, auth types.AuthContext, once ...types.IdempotencyKey) (types.Thread, error) {
+	key := optionalIdempotencyKey(once)
+	if m.idempotentWrite("threads", userID, key.Key) != nil {
+		return types.Thread{}, types.ErrIdempotencyKeyUsed
+	}
 	now := isoMillis(time.Now())
 	thread := types.Thread{
 		ID:                       "thr_" + uuid.NewString(),
@@ -617,10 +621,15 @@ func (m *MemoryRepository) CreateThread(_ context.Context, userID string, title 
 		VisibilitySummary:        newPrivateThreadVisibilitySummary(),
 	}
 	m.Threads = append(m.Threads, thread)
+	m.saveIdempotentWrite("threads", userID, key, thread.ID)
 	return thread, nil
 }
 
-func (m *MemoryRepository) CreateThreadWithMessage(_ context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string) (types.Thread, types.Message, error) {
+func (m *MemoryRepository) CreateThreadWithMessage(_ context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string, once ...types.IdempotencyKey) (types.Thread, types.Message, error) {
+	key := optionalIdempotencyKey(once)
+	if m.idempotentWrite("threads", userID, key.Key) != nil {
+		return types.Thread{}, types.Message{}, types.ErrIdempotencyKeyUsed
+	}
 	now := isoMillis(time.Now())
 	thread := types.Thread{
 		ID:                       "thr_" + uuid.NewString(),
@@ -652,6 +661,7 @@ func (m *MemoryRepository) CreateThreadWithMessage(_ context.Context, userID str
 	}
 	m.Threads = append(m.Threads, thread)
 	m.Messages = append(m.Messages, message)
+	m.saveIdempotentWrite("threads", userID, key, thread.ID)
 	return thread, message, nil
 }
 

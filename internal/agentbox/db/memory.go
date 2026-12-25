@@ -52,6 +52,7 @@ type MemoryRepository struct {
 	// unread. Without an entry it is the time the user was created.
 	UnreadSince      map[string]string
 	readerStates     map[string]memoryReaderState
+	idempotentWrites map[string]types.IdempotentWrite
 	Onboarding       []types.OnboardingState
 	RaycastSetupURLs map[string]string
 }

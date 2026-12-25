@@ -993,43 +993,45 @@ func scanOwnerContentThreadSummary(row threadScanner, query string) (types.Owner
 	return result, nil
 }
 
-func (r *Repository) CreateThread(ctx context.Context, userID string, title string, auth types.AuthContext) (types.Thread, error) {
+func (r *Repository) CreateThread(ctx context.Context, userID string, title string, auth types.AuthContext, once ...types.IdempotencyKey) (types.Thread, error) {
+	key := optionalIdempotencyKey(once)
 	id := "thr_" + uuid.NewString()
 	thread, err := scanThread(r.pool.QueryRow(ctx, `
 insert into threads (
   id, owner_user_id, title, created_by, created_by_user_id, created_by_key_id,
-  created_by_user_display_name, created_by_actor_name
+  created_by_user_display_name, created_by_actor_name, idempotency_key, idempotency_fingerprint
 )
-values ($1, $2, $3, $4, $5, $6, $7, $8)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 returning id, owner_user_id, title, created_at, updated_at, created_by,
           created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name
-`, id, userID, title, auth.ActorName, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName)))
+`, id, userID, title, auth.ActorName, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), optionalString(key.Key), optionalString(key.Fingerprint)))
 	if err != nil {
-		return types.Thread{}, err
+		return types.Thread{}, idempotencyError(err)
 	}
 	thread.VisibilitySummary = newPrivateThreadVisibilitySummary()
 	return thread, nil
 }
 
-func (r *Repository) CreateThreadWithMessage(ctx context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string) (types.Thread, types.Message, error) {
+func (r *Repository) CreateThreadWithMessage(ctx context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string, once ...types.IdempotencyKey) (types.Thread, types.Message, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	key := optionalIdempotencyKey(once)
 	threadID := "thr_" + uuid.NewString()
 	thread, err := scanThread(tx.QueryRow(ctx, `
 insert into threads (
   id, owner_user_id, title, created_by, created_by_user_id, created_by_key_id,
-  created_by_user_display_name, created_by_actor_name
+  created_by_user_display_name, created_by_actor_name, idempotency_key, idempotency_fingerprint
 )
-values ($1, $2, $3, $4, $5, $6, $7, $8)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 returning id, owner_user_id, title, created_at, updated_at, created_by,
           created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name
-`, threadID, userID, title, auth.ActorName, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName)))
+`, threadID, userID, title, auth.ActorName, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), optionalString(key.Key), optionalString(key.Fingerprint)))
 	if err != nil {
-		return types.Thread{}, types.Message{}, err
+		return types.Thread{}, types.Message{}, idempotencyError(err)
 	}
 
 	messageID := "msg_" + uuid.NewString()

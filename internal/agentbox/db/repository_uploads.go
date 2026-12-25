@@ -455,7 +455,7 @@ where id = $1 and cleaned_at is null
 	return err
 }
 
-func (r *Repository) PostMessage(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset) (types.Message, error) {
+func (r *Repository) PostMessage(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, once ...types.IdempotencyKey) (types.Message, error) {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return types.Message{}, err
@@ -464,7 +464,7 @@ func (r *Repository) PostMessage(ctx context.Context, userID string, threadID st
 	if err := lockThreadAccessForMutation(ctx, tx, userID, threadID); err != nil {
 		return types.Message{}, err
 	}
-	message, err := postMessageTx(ctx, tx, userID, threadID, auth, body, bodyContentType, newAssets)
+	message, err := postMessageTx(ctx, tx, userID, threadID, auth, body, bodyContentType, newAssets, optionalIdempotencyKey(once))
 	if err != nil {
 		return types.Message{}, err
 	}
@@ -474,7 +474,7 @@ func (r *Repository) PostMessage(ctx context.Context, userID string, threadID st
 	return message, nil
 }
 
-func (r *Repository) PostMessageWithFinalizedUploads(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, finalizedUploads []types.NewAsset, pendingUploadIDs []string, token string) (types.Message, error) {
+func (r *Repository) PostMessageWithFinalizedUploads(ctx context.Context, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, finalizedUploads []types.NewAsset, pendingUploadIDs []string, token string, once ...types.IdempotencyKey) (types.Message, error) {
 	if len(finalizedUploads) != len(pendingUploadIDs) {
 		return types.Message{}, types.ErrPendingUploadUnavailable
 	}
@@ -514,7 +514,7 @@ for update
 		}
 	}
 	allAssets := append(append([]types.NewAsset(nil), newAssets...), finalizedUploads...)
-	message, err := postMessageTx(ctx, tx, userID, threadID, auth, body, bodyContentType, allAssets)
+	message, err := postMessageTx(ctx, tx, userID, threadID, auth, body, bodyContentType, allAssets, optionalIdempotencyKey(once))
 	if err != nil {
 		return types.Message{}, err
 	}
@@ -553,7 +553,7 @@ where storage_key = any($1) and object_kind = 'final_candidate'
 	return message, nil
 }
 
-func postMessageTx(ctx context.Context, tx pgx.Tx, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset) (types.Message, error) {
+func postMessageTx(ctx context.Context, tx pgx.Tx, userID string, threadID string, auth types.AuthContext, body string, bodyContentType *string, newAssets []types.NewAsset, once types.IdempotencyKey) (types.Message, error) {
 	var nextPosition int64
 	if err := tx.QueryRow(ctx, `
 select coalesce(max(position), 0) + 1
@@ -566,14 +566,14 @@ where thread_id = $1
 	message, err := scanMessage(tx.QueryRow(ctx, `
 insert into messages (
   id, thread_id, position, author, body, body_content_type, created_by_user_id, created_by_key_id,
-  created_by_user_display_name, created_by_actor_name, posted_via
+  created_by_user_display_name, created_by_actor_name, posted_via, idempotency_key, idempotency_fingerprint
 )
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 returning id, thread_id, author, body, body_content_type, created_at,
           created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via, position
-`, messageID, threadID, nextPosition, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), auth.PostedVia()), nil)
+`, messageID, threadID, nextPosition, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), auth.PostedVia(), optionalString(once.Key), optionalString(once.Fingerprint)), nil)
 	if err != nil {
-		return types.Message{}, err
+		return types.Message{}, idempotencyError(err)
 	}
 	if _, err := tx.Exec(ctx, `update threads set updated_at = now() where id = $1`, threadID); err != nil {
 		return types.Message{}, err

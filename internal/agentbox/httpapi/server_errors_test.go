@@ -36,7 +36,7 @@ func (r *brokenRepository) ListThreadsPage(context.Context, string, types.Thread
 	return types.ThreadPage{}, r.failure
 }
 
-func (r *brokenRepository) CreateThread(context.Context, string, string, types.AuthContext) (types.Thread, error) {
+func (r *brokenRepository) CreateThread(context.Context, string, string, types.AuthContext, ...types.IdempotencyKey) (types.Thread, error) {
 	return types.Thread{}, r.failure
 }
 
@@ -279,6 +279,9 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		{"broken UTF-8 in form body", upload("a\xffb", 1), 400, "INVALID_ARGUMENT", "body must be valid UTF-8"},
 		{"content type of message", rest("POST", messages, `{"body":"x","body_content_type":"text/html"}`), 400, "INVALID_ARGUMENT", "body_content_type must be"},
 		{"content type of first message", rest("POST", "/api/threads", `{"title":"a","initial_message":"x","body_content_type":"text/html"}`), 400, "INVALID_ARGUMENT", "body_content_type must be"},
+		{"long idempotency key", func() *httptest.ResponseRecorder {
+			return sendWithKey(server, messages, `{"body":"x"}`, strings.Repeat("k", 201))
+		}, 400, "INVALID_ARGUMENT", "idempotency key must be at most 200 characters."},
 		{"broken JSON", rest("POST", "/api/threads", `{"title":`), 400, "INVALID_ARGUMENT", "Expected a JSON request body."},
 		{"unknown field", rest("POST", messages, `{"text":"x"}`), 400, "INVALID_ARGUMENT", "only supported fields"},
 		{"JSON over the limit", rest("POST", "/api/threads", tooBig), 413, "PAYLOAD_TOO_LARGE", "1 MB (1048576 bytes)"},
@@ -304,6 +307,8 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		{"tool: NUL in title", tool("create_thread", `{"title":"a\u0000b"}`), 0, "INVALID_ARGUMENT", "title contains a NUL character"},
 		{"tool: NUL in body", tool("post_message", `{"thread_id":"THREAD","body":"a\u0000b"}`), 0, "INVALID_ARGUMENT", "body contains a NUL character"},
 		{"tool: content type", tool("post_message", `{"thread_id":"THREAD","body":"x","body_content_type":"text/html"}`), 0, "INVALID_ARGUMENT", "body_content_type must be"},
+		{"tool: long idempotency key", tool("post_message", `{"thread_id":"THREAD","body":"x","idempotency_key":"`+strings.Repeat("k", 201)+`"}`), 0, "INVALID_ARGUMENT", "idempotency key must be at most 200 characters."},
+		{"tool: NUL in idempotency key", tool("create_thread", `{"title":"a","idempotency_key":"a\u0000b"}`), 0, "INVALID_ARGUMENT", "idempotency key contains a NUL character"},
 		{"tool: missing thread ID", tool("get_thread", `{}`), 0, "INVALID_ARGUMENT", "thread_id is required."},
 		{"tool: wrong type", tool("create_thread", `{"title":5}`), 0, "INVALID_ARGUMENT", "title has the wrong type: got number."},
 		{"tool: file is not an object", tool("post_message", `{"thread_id":"THREAD","file":"file_1"}`), 0, "INVALID_ARGUMENT", "file must be a ChatGPT file object"},

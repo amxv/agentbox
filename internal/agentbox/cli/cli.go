@@ -312,9 +312,11 @@ List recent Agentbox threads.`,
 		"search": `Usage: agentbox search <query> [-n <limit>] [--created-by <name>] [--updated-after <timestamp>] [--json]
 
 Search Agentbox threads by title and message body. Results include message counts, last-message previews, and matched snippets.`,
-		"create": `Usage: agentbox create <title> [--message <body> | --file <path>] [--format auto|markdown|plain] [--json]
+		"create": `Usage: agentbox create <title> [--message <body> | --file <path>] [--format auto|markdown|plain] [--idempotency-key <uuid>] [--json]
 
-Create a new Agentbox thread. Use --message or --file to create the first message in the same request. The default format is auto; use --plain or --markdown to force body_content_type.`,
+Create a new Agentbox thread. Use --message or --file to create the first message in the same request. The default format is auto; use --plain or --markdown to force body_content_type.
+
+To retry safely, pass --idempotency-key with a new UUID. Running the same command again with the same key returns the first result instead of creating the thread twice.`,
 		"get": `Usage: agentbox get <thr_...|msg_...> [--after <position>] [--limit <count>] [--full] [-o <path>] [--force] [--json]
 
 Inspect a thread or message. Human-readable output is bounded to about 5,000 body characters by default so large remote content is not dumped into the terminal or an agent context accidentally.
@@ -341,9 +343,11 @@ Download attachments from a thread. Without --attachment, -o is the destination 
 Examples:
   agentbox download thr_... -o ./attachments
   agentbox download thr_... --attachment 1 -o ./renamed-file.pdf`,
-		"post": `Usage: agentbox post <thread-id> [message] [-f <path>] [-a <path>] [--format auto|markdown|plain] [--json]
+		"post": `Usage: agentbox post <thread-id> [message] [-f <path>] [-a <path>] [--format auto|markdown|plain] [--idempotency-key <uuid>] [--json]
 
-Post a message to a thread. If message is omitted and stdin is piped, the CLI reads the message body from stdin. The default format is auto; .md/.markdown files, Markdown tables, fenced code blocks, and Mermaid blocks are marked as Markdown. Use --plain for raw logs or --markdown to force Markdown rendering.`,
+Post a message to a thread. If message is omitted and stdin is piped, the CLI reads the message body from stdin. The default format is auto; .md/.markdown files, Markdown tables, fenced code blocks, and Mermaid blocks are marked as Markdown. Use --plain for raw logs or --markdown to force Markdown rendering.
+
+To retry safely, pass --idempotency-key with a new UUID. Running the same command again with the same key returns the first result instead of posting twice.`,
 	}
 	if text, ok := usage[command]; ok {
 		fmt.Fprintln(r.Stdout, text)
@@ -699,12 +703,13 @@ func (r *Runner) runCreate(args []string, profileName string) error {
 	format := fs.String("format", messageformat.Auto, "initial message body format: auto, markdown, or plain")
 	markdown := fs.Bool("markdown", false, "render initial message body as Markdown")
 	plain := fs.Bool("plain", false, "render initial message body as plain text")
+	idempotencyKey := fs.String("idempotency-key", "", "name this request so that repeating it makes nothing new")
 	jsonOut := fs.Bool("json", false, "print raw JSON")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("Usage: agentbox create <title> [--message <body> | --file <path>] [--format auto|markdown|plain] [--json]")
+		return errors.New("Usage: agentbox create <title> [--message <body> | --file <path>] [--format auto|markdown|plain] [--idempotency-key <uuid>] [--json]")
 	}
 	if *messageBody != "" && *filePath != "" {
 		return errors.New("Use only one of --message or --file.")
@@ -735,7 +740,7 @@ func (r *Runner) runCreate(args []string, profileName string) error {
 		Thread  thread         `json:"thread"`
 		Message *types.Message `json:"message,omitempty"`
 	}
-	if err := r.request("/api/threads", http.MethodPost, bytes.NewReader(payloadBytes), map[string]string{"content-type": "application/json"}, profileName, &data); err != nil {
+	if err := r.request("/api/threads", http.MethodPost, bytes.NewReader(payloadBytes), writeHeaders("application/json", *idempotencyKey), profileName, &data); err != nil {
 		return err
 	}
 	if *jsonOut {
@@ -1158,12 +1163,13 @@ func (r *Runner) runPost(args []string, profileName string) error {
 	format := fs.String("format", messageformat.Auto, "message body format: auto, markdown, or plain")
 	markdown := fs.Bool("markdown", false, "render message body as Markdown")
 	plain := fs.Bool("plain", false, "render message body as plain text")
+	idempotencyKey := fs.String("idempotency-key", "", "name this request so that repeating it makes nothing new")
 	jsonOut := fs.Bool("json", false, "print raw JSON")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 || fs.NArg() > 2 {
-		return errors.New("Usage: agentbox post <thread-id> [message] [-f <path>] [-a <path>] [--json]")
+		return errors.New("Usage: agentbox post <thread-id> [message] [-f <path>] [-a <path>] [--idempotency-key <uuid>] [--json]")
 	}
 	threadID := fs.Arg(0)
 	body := ""
@@ -1197,7 +1203,7 @@ func (r *Runner) runPost(args []string, profileName string) error {
 	}
 	if *assetPath == "" {
 		payload, _ := json.Marshal(map[string]string{"body": body, "body_content_type": bodyContentType})
-		if err := r.request("/api/threads/"+url.PathEscape(threadID)+"/messages", http.MethodPost, bytes.NewReader(payload), map[string]string{"content-type": "application/json"}, profileName, &data); err != nil {
+		if err := r.request("/api/threads/"+url.PathEscape(threadID)+"/messages", http.MethodPost, bytes.NewReader(payload), writeHeaders("application/json", *idempotencyKey), profileName, &data); err != nil {
 			return err
 		}
 	} else {
@@ -1205,7 +1211,7 @@ func (r *Runner) runPost(args []string, profileName string) error {
 		if err != nil {
 			return err
 		}
-		if err := r.request("/api/threads/"+url.PathEscape(threadID)+"/messages", http.MethodPost, payload, map[string]string{"content-type": contentType}, profileName, &data); err != nil {
+		if err := r.request("/api/threads/"+url.PathEscape(threadID)+"/messages", http.MethodPost, payload, writeHeaders(contentType, *idempotencyKey), profileName, &data); err != nil {
 			return err
 		}
 	}
@@ -1214,6 +1220,14 @@ func (r *Runner) runPost(args []string, profileName string) error {
 	}
 	fmt.Fprintln(r.Stdout, data.Message.ID)
 	return nil
+}
+
+func writeHeaders(contentType string, idempotencyKey string) map[string]string {
+	headers := map[string]string{"content-type": contentType}
+	if idempotencyKey != "" {
+		headers["Idempotency-Key"] = idempotencyKey
+	}
+	return headers
 }
 
 func requestedBodyContentType(format string, markdown bool, plain bool) (*string, error) {
