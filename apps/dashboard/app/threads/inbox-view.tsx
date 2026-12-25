@@ -23,6 +23,7 @@ import { fetchCached, prefetchCached, readCache, UnauthorizedError } from "../co
 import { threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
 import { createDashboardThread, postDashboardMessage } from "../components/agentbox-write";
 import { attributionLabel } from "../components/attribution";
+import { isThreadUnread, type ReaderState } from "../components/reader-state";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../components/busy-label";
 import { MonoValue, PanelEyebrow, PanelMain } from "../components/panel-shell";
@@ -34,6 +35,8 @@ type Thread = {
   created_by: string;
   created_by_user_display_name?: string;
   created_by_actor_name?: string;
+  message_count?: number;
+  reader?: ReaderState;
   visibility_summary: {
     owned_by_me: boolean;
     private: boolean;
@@ -50,7 +53,7 @@ type Team = {
   name: string;
 };
 
-type InboxFilter = "all" | "private" | "shared" | "public" | `team:${string}`;
+type InboxFilter = "all" | "private" | "shared" | "public" | "archived" | `team:${string}`;
 
 type ThreadPageInfo = {
   limit: number;
@@ -465,6 +468,7 @@ export function InboxView() {
                 {teams.map((team) => (
                   <ToggleGroupItem value={`team:${team.id}`} key={team.id}>{team.name}</ToggleGroupItem>
                 ))}
+                <ToggleGroupItem value="archived">Archived</ToggleGroupItem>
               </ToggleGroup>
             </div>
             {submittedQuery ? (
@@ -538,9 +542,15 @@ export function InboxView() {
           <Empty className="border py-16">
             <EmptyHeader>
               <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
-              <EmptyTitle>{submittedQuery ? "No threads match this search" : "No threads match this filter"}</EmptyTitle>
+              <EmptyTitle>
+                {submittedQuery ? "No threads match this search" : activeFilter === "archived" ? "No archived threads" : "No threads match this filter"}
+              </EmptyTitle>
               <EmptyDescription>
-                {submittedQuery ? "Try another search or visibility filter." : "Choose another visibility filter or create a private thread."}
+                {submittedQuery
+                  ? "Try another search or visibility filter."
+                  : activeFilter === "archived"
+                    ? "Archive a thread from its page to move it here. A new post brings it back."
+                    : "Choose another visibility filter or create a private thread."}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -558,6 +568,11 @@ export function InboxView() {
                 >
                   <div className="flex min-w-0 flex-col gap-2">
                     <h2 className="font-heading text-[1.2rem] leading-snug font-normal tracking-[-0.015em] text-balance break-words sm:text-[1.3rem]">
+                      {isThreadUnread(thread) ? (
+                        <span className="mr-2.5 inline-block size-2 rounded-full bg-signal align-middle" data-unread>
+                          <span className="sr-only">Unread</span>
+                        </span>
+                      ) : null}
                       {thread.title}
                     </h2>
                     <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-muted-foreground">

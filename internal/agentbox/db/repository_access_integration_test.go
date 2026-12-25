@@ -1090,6 +1090,17 @@ func TestThreadContinuationPagesTraverseEveryEffectiveAccessFilter(t *testing.T)
 		}
 		createdIDs = append(createdIDs, thread.ID)
 	}
+	for _, suffix := range []string{"archived-a", "archived-b", "archived-c"} {
+		thread, err := repository.CreateThread(ctx, member.ID, "pagination marker "+suffix, memberAuth)
+		if err != nil {
+			t.Fatal(err)
+		}
+		archived := true
+		if _, err := repository.UpdateReaderState(ctx, member.ID, thread.ID, types.ReaderStateChange{Archived: &archived}); err != nil {
+			t.Fatal(err)
+		}
+		createdIDs = append(createdIDs, thread.ID)
+	}
 	summaryThreadID := createdIDs[0]
 	for _, body := range []string{"first PostgreSQL summary", "second PostgreSQL summary"} {
 		if _, err := repository.PostMessage(ctx, member.ID, summaryThreadID, memberAuth, body, nil, nil); err != nil {
@@ -1146,6 +1157,7 @@ where schemaname = current_schema() and indexname = 'messages_thread_latest_idx'
 		{name: "shared", filter: types.ThreadFilterShared},
 		{name: "team", filter: types.ThreadFilterTeam, teamRef: team.Slug},
 		{name: "public", filter: types.ThreadFilterPublic},
+		{name: "archived", filter: types.ThreadFilterArchived},
 	}
 	threadIDs := func(threads []types.Thread) []string {
 		ids := make([]string, 0, len(threads))

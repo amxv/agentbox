@@ -105,7 +105,7 @@ func normalizeThreadFilter(filter *string, teamRef *string) error {
 		*filter = types.ThreadFilterAll
 	}
 	switch *filter {
-	case types.ThreadFilterAll, types.ThreadFilterPrivate, types.ThreadFilterShared, types.ThreadFilterPublic:
+	case types.ThreadFilterAll, types.ThreadFilterPrivate, types.ThreadFilterShared, types.ThreadFilterPublic, types.ThreadFilterArchived:
 		if *teamRef != "" {
 			return CodedError{Code: "INVALID_ARGUMENT", Message: "team is valid only with filter=team."}
 		}
@@ -114,7 +114,7 @@ func normalizeThreadFilter(filter *string, teamRef *string) error {
 			return CodedError{Code: "INVALID_ARGUMENT", Message: "team is required when filter=team."}
 		}
 	default:
-		return CodedError{Code: "INVALID_ARGUMENT", Message: "filter must be all, private, shared, team, or public."}
+		return CodedError{Code: "INVALID_ARGUMENT", Message: "filter must be all, private, shared, team, public, or archived."}
 	}
 	return nil
 }

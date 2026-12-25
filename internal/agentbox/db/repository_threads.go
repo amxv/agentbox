@@ -490,7 +490,7 @@ where a.id = $1
 func loadThreadMessagesTx(ctx context.Context, tx pgx.Tx, threadID string) ([]types.Message, error) {
 	rows, err := tx.Query(ctx, `
 select id, thread_id, author, body, body_content_type, created_at,
-       created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name
+       created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via
 from messages
 where thread_id = $1
 order by position
@@ -559,7 +559,8 @@ select
   created_by_user_id,
   created_by_key_id,
   created_by_user_display_name,
-  created_by_actor_name
+  created_by_actor_name,
+  posted_via
 from messages
 where thread_id = $1
 order by position
@@ -668,10 +669,12 @@ select
     order by summary_latest.position desc
     limit 1
   ), '') as last_message_body,
-`+threadVisibilitySummarySelect+`
+`+threadVisibilitySummarySelect+`,
+  `+threadReaderSelect+`
 from threads t
 where `+normalThreadAccessPredicate+`
   and `+threadFilterPredicate("$2", "$3")+`
+  and ($2 = 'archived' or not `+threadArchivedPredicate+`)
   and ($4::timestamptz is null or t.updated_at < $4 or (t.updated_at = $4 and t.id > $5))
 order by t.updated_at desc, t.id
 limit $6
@@ -754,7 +757,8 @@ select
   (select count(*)::int from messages counted_message where counted_message.thread_id = t.id) as message_count,
   coalesce((select lm.body from messages lm where lm.thread_id = t.id order by lm.position desc limit 1), '') as last_message_body,
   coalesce((select mm.body from messages mm where mm.thread_id = t.id and mm.body ilike $2 order by mm.position desc limit 1), '') as matched_message_body,
-`+threadVisibilitySummarySelect+`
+`+threadVisibilitySummarySelect+`,
+  `+threadReaderSelect+`
 from threads t
 where `+normalThreadAccessPredicate+`
   and ($3::text is null or t.created_by = $3)
@@ -784,6 +788,7 @@ limit $9
 		var sharedTeamsJSON []byte
 		var matchedTeamsJSON []byte
 		var isPublic bool
+		var readerJSON []byte
 		result := types.SearchThreadResult{}
 		if err := rows.Scan(
 			&result.ID,
@@ -801,7 +806,12 @@ limit $9
 			&sharedTeamsJSON,
 			&matchedTeamsJSON,
 			&isPublic,
+			&readerJSON,
 		); err != nil {
+			return types.SearchThreadPage{}, err
+		}
+		result.Reader, err = decodeReaderState(readerJSON)
+		if err != nil {
 			return types.SearchThreadPage{}, err
 		}
 		result.VisibilitySummary, err = decodeThreadVisibilitySummary(ownedByMe, sharedTeamsJSON, matchedTeamsJSON, isPublic)
@@ -1103,12 +1113,12 @@ returning id, owner_user_id, title, created_at, updated_at, created_by,
 	message, err := scanMessage(tx.QueryRow(ctx, `
 insert into messages (
   id, thread_id, position, author, body, body_content_type, created_by_user_id, created_by_key_id,
-  created_by_user_display_name, created_by_actor_name
+  created_by_user_display_name, created_by_actor_name, posted_via
 )
-values ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9)
+values ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10)
 returning id, thread_id, author, body, body_content_type, created_at,
-          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name
-`, messageID, thread.ID, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName)), nil)
+          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via
+`, messageID, thread.ID, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), auth.PostedVia()), nil)
 	if err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
@@ -1136,7 +1146,8 @@ select
   t.created_by_key_id,
   t.created_by_user_display_name,
   t.created_by_actor_name,
-`+threadVisibilitySummarySelect+`
+`+threadVisibilitySummarySelect+`,
+  `+threadReaderSelect+`
 from threads t
 where `+normalThreadAccessPredicate+` and t.id = $2
 `, userID, threadID))
@@ -1174,7 +1185,8 @@ select
   m.created_by_user_id,
   m.created_by_key_id,
   m.created_by_user_display_name,
-  m.created_by_actor_name
+  m.created_by_actor_name,
+  m.posted_via
 from messages m
 join threads t on t.id = m.thread_id
 where `+normalThreadAccessPredicate+` and m.id = $2

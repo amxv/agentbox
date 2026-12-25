@@ -44,6 +44,13 @@ export function writeCache(url: string, data: unknown) {
   }
 }
 
+/** Drops every entry whose URL starts with a prefix, so stale lists are not shown after a change. */
+export function dropCached(prefix: string) {
+  for (const url of entries.keys()) {
+    if (url.startsWith(prefix)) entries.delete(url);
+  }
+}
+
 export function clearCache() {
   entries.clear();
   inflight.clear();

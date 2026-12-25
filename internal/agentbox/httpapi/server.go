@@ -103,6 +103,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/auth/me", s.authMe)
 	s.mux.HandleFunc("/api/me", s.authMe)
 	s.mux.HandleFunc("/api/me/teams", s.myTeams)
+	s.mux.HandleFunc("/api/me/read-all", s.readAll)
 	s.mux.HandleFunc("/api/auth/cli/authorize", s.authCLIAuthorize)
 	s.mux.HandleFunc("/api/auth/cli/exchange", s.authCLIExchange)
 	s.mux.HandleFunc("/api/admin/owner/setup-token", s.adminOwnerSetupToken)

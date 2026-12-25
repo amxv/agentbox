@@ -52,6 +52,7 @@ type AuthContext struct {
 	ActorID         string          `json:"actor_id,omitempty"`
 	ActorName       string          `json:"actor_name"`
 	KeyID           string          `json:"key_id,omitempty"`
+	KeyPurpose      string          `json:"-"`
 	SessionID       string          `json:"session_id,omitempty"`
 	Scopes          []string        `json:"scopes,omitempty"`
 	IsOwner         bool            `json:"is_owner,omitempty"`
@@ -187,6 +188,9 @@ type Thread struct {
 	MessageCount             *int                    `json:"message_count,omitempty"`
 	LastMessagePreview       *string                 `json:"last_message_preview,omitempty"`
 	VisibilitySummary        ThreadVisibilitySummary `json:"visibility_summary"`
+	// Reader is the state of the person asking. It is nil wherever a thread is
+	// not read on behalf of one person, such as public links.
+	Reader *ReaderState `json:"reader,omitempty"`
 }
 
 // ThreadDisplayPreference belongs to a reader, not to the shared thread.
@@ -211,11 +215,14 @@ type ThreadVisibilitySummary struct {
 }
 
 const (
-	ThreadFilterAll     = "all"
-	ThreadFilterPrivate = "private"
-	ThreadFilterShared  = "shared"
-	ThreadFilterTeam    = "team"
-	ThreadFilterPublic  = "public"
+	// Every filter except ThreadFilterArchived leaves archived threads out of
+	// lists. Search finds them under any filter.
+	ThreadFilterAll      = "all"
+	ThreadFilterPrivate  = "private"
+	ThreadFilterShared   = "shared"
+	ThreadFilterTeam     = "team"
+	ThreadFilterPublic   = "public"
+	ThreadFilterArchived = "archived"
 )
 
 type ThreadListParams struct {
@@ -387,6 +394,8 @@ type Message struct {
 	CreatedByUserDisplayName *string `json:"created_by_user_display_name,omitempty"`
 	CreatedByActorName       *string `json:"created_by_actor_name,omitempty"`
 	Position                 int64   `json:"-"`
+	// PostedVia is empty for messages from before origins were recorded.
+	PostedVia PostedVia `json:"-"`
 }
 
 type ThreadWithMessages struct {
@@ -519,6 +528,7 @@ type SearchThreadResult struct {
 	LastMessagePreview       string                  `json:"last_message_preview"`
 	MatchedSnippets          []string                `json:"matched_snippets"`
 	VisibilitySummary        ThreadVisibilitySummary `json:"visibility_summary"`
+	Reader                   *ReaderState            `json:"reader,omitempty"`
 }
 
 type SearchThreadParams struct {

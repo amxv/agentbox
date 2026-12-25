@@ -32,6 +32,7 @@ import { AgentboxLogo } from "./agentbox-logo";
 import { clearCache } from "./api-cache";
 import { panelContainer } from "./panel-shell";
 import { usePanelSession } from "./panel-session";
+import { clearShownThreads } from "./reader-state";
 import { signOutSession, type AuthContext } from "./session";
 import { ThemeSwitcher } from "./theme-switcher";
 
@@ -82,6 +83,7 @@ export function AppNav() {
     try {
       await signOutSession();
       clearCache();
+      clearShownThreads();
       clear();
       window.location.href = "/login";
     } catch {

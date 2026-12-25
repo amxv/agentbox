@@ -33,6 +33,7 @@ func (s *Service) AuthenticateAPIKey(ctx context.Context, secret string) (*types
 		ActorID:         key.ID,
 		ActorName:       key.Name,
 		KeyID:           key.ID,
+		KeyPurpose:      key.Purpose,
 		Scopes:          append([]string(nil), key.Scopes...),
 	}, nil
 }
