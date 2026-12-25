@@ -50,7 +50,7 @@ function TrashRow({ thread, onRestore }: { thread: TrashedThread; onRestore: (th
       <div className="flex min-w-0 flex-1 flex-col sm:gap-y-0.5">
         <h2 className="line-clamp-2 font-heading text-[1.075rem] leading-[1.35rem] font-normal tracking-[-0.01em] break-words text-foreground sm:text-[1.2rem] sm:leading-[1.6rem]">{thread.title}</h2>
         <p className="truncate text-[13.5px]">{previewLine(thread.last_message_preview ?? "") || (count > 0 ? "Attachment only" : "No messages yet")}</p>
-        {removed ? <p className="mt-1 text-[12.5px] sm:mt-1.5">Removed for good on <time dateTime={removed.toISOString()}>{formatDay(removed)}</time></p> : null}
+        {removed ? <p className="mt-2 text-[12.5px] sm:mt-3">Removed for good on <time dateTime={removed.toISOString()}>{formatDay(removed)}</time></p> : null}
       </div>
       <Button type="button" size="sm" variant="outline" disabled={busy || offline} aria-label={`Restore ${thread.title}`} onClick={() => void restore()}>
         <BusyLabel busy={busy}><RotateCcwIcon data-icon="inline-start" />Restore</BusyLabel>

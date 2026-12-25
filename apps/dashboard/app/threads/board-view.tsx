@@ -739,7 +739,7 @@ function ThreadRow({ thread, now }: { thread: Thread; now: number }) {
           </time>
         </div>
         <p className="truncate text-[13.5px]">{preview}</p>
-        <div className="mt-1 flex items-baseline gap-x-4 text-[12.5px] sm:mt-1.5">
+        <div className="mt-2 flex items-baseline gap-x-4 text-[12.5px] sm:mt-3">
           <p className="flex min-w-0 flex-1 items-center gap-x-1.5">
             {author ? <span className="truncate">{author}</span> : null}
             {source ? <ThreadSourceIcon source={source} /> : isFromCli(actor, thread.posted_via) ? <ThreadSourceIcon source="cli" /> : null}
