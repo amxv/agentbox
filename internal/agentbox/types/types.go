@@ -393,7 +393,8 @@ type Message struct {
 	CreatedByKeyID           *string `json:"created_by_key_id,omitempty"`
 	CreatedByUserDisplayName *string `json:"created_by_user_display_name,omitempty"`
 	CreatedByActorName       *string `json:"created_by_actor_name,omitempty"`
-	Position                 int64   `json:"-"`
+	// Position is the message's place in its thread, from 1.
+	Position int64 `json:"position"`
 	// PostedVia is empty for messages from before origins were recorded.
 	PostedVia PostedVia `json:"-"`
 }
@@ -402,6 +403,16 @@ type ThreadWithMessages struct {
 	Thread
 	Messages   []Message        `json:"messages"`
 	Visibility ThreadVisibility `json:"visibility"`
+}
+
+// ThreadMessagesPage is a thread with only the messages after a position.
+type ThreadMessagesPage struct {
+	Thread ThreadWithMessages
+	// HasMore says that later messages did not fit in this page.
+	HasMore bool
+	// NextAfter is the position to continue from: the last one on this page, or
+	// the position that was asked about when the page is empty.
+	NextAfter int64
 }
 
 type OwnerContentThreadSummary struct {

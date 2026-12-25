@@ -74,6 +74,8 @@ func TestToolsExposeMetadataAndAnnotations(t *testing.T) {
 	}
 	if description := byName["get_thread"].Description; !strings.Contains(description, "read_attachment") || !strings.Contains(description, "download_attachment") {
 		t.Fatalf("get_thread attachment guidance = %q", description)
+	} else if !strings.Contains(description, "after") || !strings.Contains(description, "instead of reading the whole thread again") {
+		t.Fatalf("get_thread does not say how to read only new messages: %q", description)
 	}
 	post := byName["post_message"]
 	visibility := byName["manage_thread_visibility"]

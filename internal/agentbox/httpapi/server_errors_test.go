@@ -295,6 +295,9 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		{"page cursor", rest("GET", "/api/keys?cursor=-1", ""), 400, "INVALID_ARGUMENT", "cursor must be"},
 		{"blank password", rest("POST", "/api/auth/owner/setup", `{"token":"t","email":"e","display_name":"d","password":"  "}`), 400, "INVALID_ARGUMENT", "password must"},
 		{"missing thread", rest("GET", "/api/threads/thr_missing", ""), 404, "THREAD_NOT_FOUND", "Thread not found."},
+		{"position that is not a number", rest("GET", messages+"?after=abc", ""), 400, "INVALID_ARGUMENT", "after must be a message position, 0 or higher."},
+		{"negative position", rest("GET", messages+"?after=-1", ""), 400, "INVALID_ARGUMENT", "after must be a message position, 0 or higher."},
+		{"messages of a missing thread", rest("GET", "/api/threads/thr_missing/messages?after=1", ""), 404, "THREAD_NOT_FOUND", "Thread not found."},
 		{"missing thread activity", rest("GET", "/api/threads/thr_missing/activity", ""), 404, "THREAD_NOT_FOUND", "Thread not found."},
 
 		{"tool: long title", tool("create_thread", `{"title":"`+strings.Repeat("x", 201)+`"}`), 0, "INVALID_ARGUMENT", "title must be at most 200 characters."},
@@ -306,6 +309,8 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		{"tool: file is not an object", tool("post_message", `{"thread_id":"THREAD","file":"file_1"}`), 0, "INVALID_ARGUMENT", "file must be a ChatGPT file object"},
 		{"tool: unknown file field", tool("post_message", `{"thread_id":"THREAD","file":{"path":"x"}}`), 0, "INVALID_ARGUMENT", "file must be a ChatGPT file object"},
 		{"tool: download_url", tool("post_message", `{"thread_id":"THREAD","file":{"download_url":"sandbox:/x","file_id":"f"}}`), 0, "INVALID_ARGUMENT", "download_url must be"},
+		{"tool: negative position", tool("get_thread", `{"thread_id":"THREAD","after":-1}`), 0, "INVALID_ARGUMENT", "after must be a message position, 0 or higher."},
+		{"tool: messages of a missing thread", tool("get_thread", `{"thread_id":"thr_missing","after":1}`), 0, "THREAD_NOT_FOUND", "Thread not found."},
 		{"tool: missing thread", tool("get_thread", `{"thread_id":"thr_missing"}`), 0, "THREAD_NOT_FOUND", "Thread not found."},
 	} {
 		t.Run(test.name, func(t *testing.T) {

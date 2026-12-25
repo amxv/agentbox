@@ -38,6 +38,7 @@ type Repository interface {
 	CreateThread(ctx context.Context, userID string, title string, auth types.AuthContext) (types.Thread, error)
 	CreateThreadWithMessage(ctx context.Context, userID string, title string, auth types.AuthContext, body string, bodyContentType *string) (types.Thread, types.Message, error)
 	GetThread(ctx context.Context, userID string, threadID string) (*types.ThreadWithMessages, error)
+	GetThreadMessagesAfter(ctx context.Context, userID string, threadID string, after int64, limit int) (*types.ThreadMessagesPage, error)
 	GetThreadActivity(ctx context.Context, userID string, threadID string) (string, error)
 	GetThreadDisplayPreference(ctx context.Context, userID string, threadID string) (types.ThreadDisplayPreference, error)
 	UpdateReaderState(ctx context.Context, userID string, threadID string, change types.ReaderStateChange) (types.ReaderState, error)

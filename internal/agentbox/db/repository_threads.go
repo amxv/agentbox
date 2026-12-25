@@ -377,7 +377,7 @@ for key share of link, t
 	if err != nil {
 		return fail(err)
 	}
-	messages, err := loadThreadMessagesTx(ctx, tx, thread.ID)
+	messages, err := loadThreadMessages(ctx, tx, thread.ID, 0, nil)
 	if err != nil {
 		return fail(err)
 	}
@@ -487,84 +487,21 @@ where a.id = $1
 	return &asset, nil
 }
 
-func loadThreadMessagesTx(ctx context.Context, tx pgx.Tx, threadID string) ([]types.Message, error) {
-	rows, err := tx.Query(ctx, `
-select id, thread_id, author, body, body_content_type, created_at,
-       created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via
-from messages
-where thread_id = $1
-order by position
-`, threadID)
-	if err != nil {
-		return nil, err
-	}
-	messages := []types.Message{}
-	messageIndex := map[string]int{}
-	for rows.Next() {
-		message, err := scanMessage(rows, nil)
-		if err != nil {
-			rows.Close()
-			return nil, err
-		}
-		message.Position = int64(len(messages) + 1)
-		messageIndex[message.ID] = len(messages)
-		messages = append(messages, message)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
-	assetRows, err := tx.Query(ctx, `
-select a.id, a.message_id, a.storage_key, a.file_name, a.mime_type, a.size_bytes,
-       a.created_at, a.created_by, a.created_by_user_id, a.created_by_key_id,
-       a.created_by_user_display_name, a.created_by_actor_name,
-       a.purged_at, a.purged_by_user_id, a.purge_last_attempt_at, a.purge_error
-from assets a
-join messages m on m.id = a.message_id
-where m.thread_id = $1
-order by m.position, a.position
-`, threadID)
-	if err != nil {
-		return nil, err
-	}
-	for assetRows.Next() {
-		asset, err := scanAsset(assetRows)
-		if err != nil {
-			assetRows.Close()
-			return nil, err
-		}
-		if index, ok := messageIndex[asset.MessageID]; ok {
-			asset.Position = int64(len(messages[index].Assets) + 1)
-			messages[index].Assets = append(messages[index].Assets, asset)
-		}
-	}
-	if err := assetRows.Err(); err != nil {
-		assetRows.Close()
-		return nil, err
-	}
-	assetRows.Close()
-	return messages, nil
+type queryer interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-func (r *Repository) loadThreadMessages(ctx context.Context, threadID string) ([]types.Message, error) {
-	rows, err := r.pool.Query(ctx, `
-select
-  id,
-  thread_id,
-  author,
-  body,
-  body_content_type,
-  created_at,
-  created_by_user_id,
-  created_by_key_id,
-  created_by_user_display_name,
-  created_by_actor_name,
-  posted_via
+// loadThreadMessages reads the messages after a position, in order, with their
+// attachments. A nil limit reads all of them.
+func loadThreadMessages(ctx context.Context, q queryer, threadID string, after int64, limit *int) ([]types.Message, error) {
+	rows, err := q.Query(ctx, `
+select id, thread_id, author, body, body_content_type, created_at,
+       created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via, position
 from messages
-where thread_id = $1
+where thread_id = $1 and position > $2
 order by position
-`, threadID)
+limit $3
+`, threadID, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -576,37 +513,26 @@ order by position
 		if err != nil {
 			return nil, err
 		}
-		message.Position = int64(len(messages) + 1)
 		messageIndex[message.ID] = len(messages)
 		messages = append(messages, message)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if len(messages) == 0 {
+		return messages, nil
+	}
 
-	assetRows, err := r.pool.Query(ctx, `
-select
-  a.id,
-  a.message_id,
-  a.storage_key,
-  a.file_name,
-  a.mime_type,
-  a.size_bytes,
-  a.created_at,
-  a.created_by,
-  a.created_by_user_id,
-  a.created_by_key_id,
-  a.created_by_user_display_name,
-  a.created_by_actor_name,
-  a.purged_at,
-  a.purged_by_user_id,
-  a.purge_last_attempt_at,
-  a.purge_error
+	assetRows, err := q.Query(ctx, `
+select a.id, a.message_id, a.storage_key, a.file_name, a.mime_type, a.size_bytes,
+       a.created_at, a.created_by, a.created_by_user_id, a.created_by_key_id,
+       a.created_by_user_display_name, a.created_by_actor_name,
+       a.purged_at, a.purged_by_user_id, a.purge_last_attempt_at, a.purge_error
 from assets a
 join messages m on m.id = a.message_id
-where m.thread_id = $1
+where m.thread_id = $1 and m.position > $2 and m.position <= $3
 order by m.position, a.position
-`, threadID)
+`, threadID, after, messages[len(messages)-1].Position)
 	if err != nil {
 		return nil, err
 	}
@@ -621,10 +547,7 @@ order by m.position, a.position
 			messages[index].Assets = append(messages[index].Assets, asset)
 		}
 	}
-	if err := assetRows.Err(); err != nil {
-		return nil, err
-	}
-	return messages, nil
+	return messages, assetRows.Err()
 }
 
 func (r *Repository) ListThreads(ctx context.Context, userID string, limit int) ([]types.Thread, error) {
@@ -963,7 +886,7 @@ where t.id = $2
 	if err != nil {
 		return nil, err
 	}
-	messages, err := r.loadThreadMessages(ctx, summary.ID)
+	messages, err := loadThreadMessages(ctx, r.pool, summary.ID, 0, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -1117,12 +1040,11 @@ insert into messages (
 )
 values ($1, $2, 1, $3, $4, $5, $6, $7, $8, $9, $10)
 returning id, thread_id, author, body, body_content_type, created_at,
-          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via
+          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via, position
 `, messageID, thread.ID, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), auth.PostedVia()), nil)
 	if err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
-	message.Position = 1
 	if _, err := tx.Exec(ctx, `update threads t set updated_at = now() where `+normalThreadAccessPredicate+` and t.id = $2`, userID, thread.ID); err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
@@ -1134,6 +1056,35 @@ returning id, thread_id, author, body, body_content_type, created_at,
 }
 
 func (r *Repository) GetThread(ctx context.Context, userID string, threadID string) (*types.ThreadWithMessages, error) {
+	return r.getThread(ctx, userID, threadID, 0, nil)
+}
+
+func (r *Repository) GetThreadMessagesAfter(ctx context.Context, userID string, threadID string, after int64, limit int) (*types.ThreadMessagesPage, error) {
+	// One extra message shows whether there are more.
+	withExtra := limit + 1
+	thread, err := r.getThread(ctx, userID, threadID, after, &withExtra)
+	if err != nil || thread == nil {
+		return nil, err
+	}
+	page := newThreadMessagesPage(*thread, after, limit)
+	return &page, nil
+}
+
+// newThreadMessagesPage cuts a thread loaded with one message too many down to
+// the limit.
+func newThreadMessagesPage(thread types.ThreadWithMessages, after int64, limit int) types.ThreadMessagesPage {
+	page := types.ThreadMessagesPage{Thread: thread, NextAfter: after}
+	if len(thread.Messages) > limit {
+		page.HasMore = true
+		page.Thread.Messages = thread.Messages[:limit]
+	}
+	if count := len(page.Thread.Messages); count > 0 {
+		page.NextAfter = page.Thread.Messages[count-1].Position
+	}
+	return page
+}
+
+func (r *Repository) getThread(ctx context.Context, userID string, threadID string, after int64, limit *int) (*types.ThreadWithMessages, error) {
 	thread, err := scanThreadWithVisibility(r.pool.QueryRow(ctx, `
 select
   t.id,
@@ -1158,7 +1109,7 @@ where `+normalThreadAccessPredicate+` and t.id = $2
 		return nil, err
 	}
 
-	messages, err := r.loadThreadMessages(ctx, threadID)
+	messages, err := loadThreadMessages(ctx, r.pool, threadID, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -1186,7 +1137,8 @@ select
   m.created_by_key_id,
   m.created_by_user_display_name,
   m.created_by_actor_name,
-  m.posted_via
+  m.posted_via,
+  m.position
 from messages m
 join threads t on t.id = m.thread_id
 where `+normalThreadAccessPredicate+` and m.id = $2

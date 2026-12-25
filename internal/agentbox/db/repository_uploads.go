@@ -570,12 +570,11 @@ insert into messages (
 )
 values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 returning id, thread_id, author, body, body_content_type, created_at,
-          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via
+          created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via, position
 `, messageID, threadID, nextPosition, auth.ActorName, body, bodyContentType, userID, optionalString(auth.KeyID), optionalString(auth.UserDisplayName), optionalString(auth.ActorName), auth.PostedVia()), nil)
 	if err != nil {
 		return types.Message{}, err
 	}
-	message.Position = nextPosition
 	if _, err := tx.Exec(ctx, `update threads set updated_at = now() where id = $1`, threadID); err != nil {
 		return types.Message{}, err
 	}

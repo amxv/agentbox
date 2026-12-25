@@ -687,6 +687,22 @@ func (m *MemoryRepository) GetThread(_ context.Context, userID string, threadID 
 	return nil, nil
 }
 
+func (m *MemoryRepository) GetThreadMessagesAfter(ctx context.Context, userID string, threadID string, after int64, limit int) (*types.ThreadMessagesPage, error) {
+	thread, err := m.GetThread(ctx, userID, threadID)
+	if err != nil || thread == nil {
+		return nil, err
+	}
+	later := []types.Message{}
+	for _, message := range thread.Messages {
+		if message.Position > after {
+			later = append(later, message)
+		}
+	}
+	thread.Messages = later
+	page := newThreadMessagesPage(*thread, after, limit)
+	return &page, nil
+}
+
 func (m *MemoryRepository) GetMessage(_ context.Context, userID string, messageID string) (*types.Message, error) {
 	for _, message := range m.Messages {
 		if message.ID != messageID {

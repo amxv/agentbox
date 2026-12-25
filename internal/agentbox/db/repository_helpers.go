@@ -152,6 +152,7 @@ func scanMessage(row threadScanner, assets []types.Asset) (types.Message, error)
 		&message.CreatedByUserDisplayName,
 		&message.CreatedByActorName,
 		&postedVia,
+		&message.Position,
 	)
 	message.PostedVia = types.PostedVia(valueOrEmpty(postedVia))
 	message.BodyContentType = bodyContentType

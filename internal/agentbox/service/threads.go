@@ -13,6 +13,11 @@ import (
 	"agentbox/internal/agentbox/validate"
 )
 
+const (
+	DefaultMessagePageLimit = 50
+	MaxMessagePageLimit     = 100
+)
+
 func (s *Service) ListThreads(ctx context.Context, auth types.AuthContext, limit int) ([]types.Thread, error) {
 	return s.ListThreadsFiltered(ctx, auth, types.ThreadListParams{Limit: limit})
 }
@@ -158,6 +163,29 @@ func (s *Service) GetThread(ctx context.Context, auth types.AuthContext, threadI
 		return nil, CodedError{Code: "THREAD_NOT_FOUND", Message: ErrThreadNotFound.Error(), Err: ErrThreadNotFound}
 	}
 	return thread, nil
+}
+
+// GetThreadMessagesAfter reads only the messages later than a position. A limit
+// of 0 means the default.
+func (s *Service) GetThreadMessagesAfter(ctx context.Context, auth types.AuthContext, threadID string, after int64, limit int) (*types.ThreadMessagesPage, error) {
+	if err := requireScope(auth, "threads:read"); err != nil {
+		return nil, err
+	}
+	if after < 0 {
+		return nil, types.InvalidArgument("after must be a message position, 0 or higher.")
+	}
+	if limit == 0 {
+		limit = DefaultMessagePageLimit
+	}
+	limit = min(max(limit, 1), MaxMessagePageLimit)
+	page, err := s.repo.GetThreadMessagesAfter(ctx, auth.UserID, threadID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	if page == nil {
+		return nil, CodedError{Code: "THREAD_NOT_FOUND", Message: ErrThreadNotFound.Error(), Err: ErrThreadNotFound}
+	}
+	return page, nil
 }
 
 // An inexpensive version probe for open readers. It never fetches message bodies.

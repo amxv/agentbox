@@ -124,6 +124,10 @@ func (s *Server) threadSubroutes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if tail == "messages" {
+		if r.Method == http.MethodGet {
+			s.threadMessages(w, r, threadID)
+			return
+		}
 		s.postMessage(w, r, threadID)
 		return
 	}
@@ -223,6 +227,32 @@ func (s *Server) getThread(w http.ResponseWriter, r *http.Request, threadID stri
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"thread": thread})
+}
+
+func (s *Server) threadMessages(w http.ResponseWriter, r *http.Request, threadID string) {
+	authContext, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	after := int64(0)
+	if raw := optionalQuery(r, "after"); raw != nil {
+		parsed, err := strconv.ParseInt(*raw, 10, 64)
+		if err != nil {
+			// Starting over from 0 would send the messages the caller already has.
+			parsed = -1
+		}
+		after = parsed
+	}
+	page, err := s.service.GetThreadMessagesAfter(r.Context(), *authContext, threadID, after, numberQuery(r, "limit", 0))
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"messages":   page.Thread.Messages,
+		"has_more":   page.HasMore,
+		"next_after": page.NextAfter,
+	})
 }
 
 func (s *Server) messageSubroutes(w http.ResponseWriter, r *http.Request) {

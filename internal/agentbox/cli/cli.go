@@ -63,6 +63,13 @@ type message struct {
 	Assets                   []asset `json:"assets"`
 	CreatedByUserDisplayName *string `json:"created_by_user_display_name"`
 	CreatedByActorName       *string `json:"created_by_actor_name"`
+	Position                 int64   `json:"position,omitempty"`
+}
+
+type messagePage struct {
+	Messages  []message `json:"messages"`
+	HasMore   bool      `json:"has_more"`
+	NextAfter int64     `json:"next_after"`
 }
 
 type thread struct {
@@ -308,14 +315,17 @@ Search Agentbox threads by title and message body. Results include message count
 		"create": `Usage: agentbox create <title> [--message <body> | --file <path>] [--format auto|markdown|plain] [--json]
 
 Create a new Agentbox thread. Use --message or --file to create the first message in the same request. The default format is auto; use --plain or --markdown to force body_content_type.`,
-		"get": `Usage: agentbox get <thr_...|msg_...> [--full] [-o <path>] [--force] [--json]
+		"get": `Usage: agentbox get <thr_...|msg_...> [--after <position>] [--limit <count>] [--full] [-o <path>] [--force] [--json]
 
 Inspect a thread or message. Human-readable output is bounded to about 5,000 body characters by default so large remote content is not dumped into the terminal or an agent context accidentally.
+
+Every message has a position in its thread, counting from 1. If you have read a thread before, use --after with the position of the last message you read to get only newer messages. That returns 50 messages at a time, or --limit of them (at most 100), and prints the command for the next ones.
 
 Use --full to deliberately print complete bodies. Use -o/--output to write complete content directly to a file; message output is the exact body, while thread output is readable Markdown. Existing files are not overwritten unless --force is provided. --json keeps the complete structured API response for automation.
 
 Examples:
   agentbox get thr_...
+  agentbox get thr_... --after 12
   agentbox get msg_...
   agentbox get msg_... --full
   agentbox get msg_... -o report.md
@@ -740,6 +750,8 @@ func (r *Runner) runCreate(args []string, profileName string) error {
 
 func (r *Runner) runGet(args []string, profileName string) error {
 	fs := newFlagSet("get")
+	after := fs.String("after", "", "get only messages later than this position")
+	limit := fs.String("limit", "", "maximum number of messages with --after")
 	full := fs.Bool("full", false, "print complete message bodies")
 	output := fs.String("output", "", "write complete content to a file")
 	fs.StringVar(output, "o", "", "write complete content to a file")
@@ -749,13 +761,19 @@ func (r *Runner) runGet(args []string, profileName string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("Usage: agentbox get <thr_...|msg_...> [--full] [-o <path>] [--force] [--json]")
+		return errors.New("Usage: agentbox get <thr_...|msg_...> [--after <position>] [--limit <count>] [--full] [-o <path>] [--force] [--json]")
 	}
 	if *force && strings.TrimSpace(*output) == "" {
 		return errors.New("--force requires -o/--output.")
 	}
 
 	resourceID := strings.TrimSpace(fs.Arg(0))
+	if *after != "" || *limit != "" {
+		if !strings.HasPrefix(resourceID, "thr_") {
+			return errors.New("--after and --limit need a thread ID (thr_...).")
+		}
+		return r.getMessagesAfter(resourceID, *after, *limit, *full, *output, *force, *jsonOut, profileName)
+	}
 	switch {
 	case strings.HasPrefix(resourceID, "thr_"):
 		var data struct {
@@ -829,6 +847,69 @@ func (r *Runner) runGet(args []string, profileName string) error {
 	default:
 		return errors.New("get expects a typed Agentbox resource ID beginning with thr_ or msg_.")
 	}
+}
+
+func (r *Runner) getMessagesAfter(threadID string, after string, limit string, full bool, output string, force bool, jsonOut bool, profileName string) error {
+	query := url.Values{}
+	if after != "" {
+		query.Set("after", after)
+	}
+	if limit != "" {
+		query.Set("limit", limit)
+	}
+	var page messagePage
+	if err := r.request("/api/threads/"+url.PathEscape(threadID)+"/messages?"+query.Encode(), http.MethodGet, nil, nil, profileName, &page); err != nil {
+		return err
+	}
+	next := fmt.Sprintf("agentbox get %s --after %d", threadID, page.NextAfter)
+	if limit != "" {
+		next += " --limit " + limit
+	}
+	if strings.TrimSpace(output) != "" {
+		contents := renderMessagesMarkdown(threadID, defaultString(after, "0"), page.Messages)
+		if err := writeOutputFile(output, []byte(contents), force); err != nil {
+			return err
+		}
+		if jsonOut {
+			return printJSON(r.Stdout, map[string]any{
+				"thread_id":     threadID,
+				"output_path":   output,
+				"message_count": len(page.Messages),
+				"bytes_written": len(contents),
+				"has_more":      page.HasMore,
+				"next_after":    page.NextAfter,
+			})
+		}
+		fmt.Fprintf(r.Stdout, "Saved %d message%s (%d bytes) to %s\n", len(page.Messages), plural(len(page.Messages)), len(contents), output)
+		if page.HasMore {
+			fmt.Fprintf(r.Stdout, "More messages: %s\n", next)
+		}
+		return nil
+	}
+	if jsonOut {
+		return printJSON(r.Stdout, page)
+	}
+	budget := defaultGetBodyBudget
+	if full {
+		budget = -1
+	}
+	fmt.Fprintf(r.Stdout, "Thread: %s\n", threadID)
+	fmt.Fprintf(r.Stdout, "Messages after %s: %d\n", defaultString(after, "0"), len(page.Messages))
+	allocations := printBodyPreviewTotals(r.Stdout, page.Messages, budget, "these messages")
+	fmt.Fprintln(r.Stdout)
+	for index, message := range page.Messages {
+		printMessageHeading(r.Stdout, message, allocations[index])
+		printMessageAttachments(r.Stdout, message)
+		if len(message.Assets) > 0 {
+			// Attachment numbers count from the start of the thread, which this page doesn't show.
+			fmt.Fprintf(r.Stdout, "Numbers for agentbox download: agentbox get %s\n", threadID)
+		}
+		fmt.Fprintln(r.Stdout)
+	}
+	if page.HasMore {
+		fmt.Fprintf(r.Stdout, "More messages: %s\n", next)
+	}
+	return nil
 }
 
 func (r *Runner) runVisibility(args []string, profileName string) error {
@@ -1219,22 +1300,12 @@ func printThread(w io.Writer, thread thread, bodyBudget int) {
 	fmt.Fprintf(w, "Created by: %s\n", attributionLabel(thread.CreatedByUserDisplayName, thread.CreatedByActorName, thread.CreatedBy))
 	fmt.Fprintf(w, "Visibility: %s\n", visibilitySummaryLabel(thread.VisibilitySummary))
 	fmt.Fprintf(w, "Messages: %d\n", len(thread.Messages))
-
-	allocations, totalCharacters := bodyPreviewAllocations(thread.Messages, bodyBudget)
-	shownCharacters := 0
-	for _, allocation := range allocations {
-		shownCharacters += allocation
-	}
-	if shownCharacters < totalCharacters {
-		fmt.Fprintf(w, "Body preview: showing %d of %d characters across the thread.\n", shownCharacters, totalCharacters)
-	}
+	allocations := printBodyPreviewTotals(w, thread.Messages, bodyBudget, "the thread")
 	fmt.Fprintln(w)
 
 	attachmentNumber := 1
 	for index, message := range thread.Messages {
-		fmt.Fprintf(w, "## Message %s\n", message.ID)
-		printMessageMetadata(w, message)
-		printMessageBody(w, message, allocations[index], true)
+		printMessageHeading(w, message, allocations[index])
 		if len(message.Assets) > 0 {
 			fmt.Fprintln(w, "Attachments:")
 			for _, attached := range message.Assets {
@@ -1245,6 +1316,26 @@ func printThread(w io.Writer, thread thread, bodyBudget int) {
 		}
 		fmt.Fprintln(w)
 	}
+}
+
+// printBodyPreviewTotals shares the body budget between messages and says so
+// when it is not enough for all of them.
+func printBodyPreviewTotals(w io.Writer, messages []message, bodyBudget int, scope string) []int {
+	allocations, totalCharacters := bodyPreviewAllocations(messages, bodyBudget)
+	shownCharacters := 0
+	for _, allocation := range allocations {
+		shownCharacters += allocation
+	}
+	if shownCharacters < totalCharacters {
+		fmt.Fprintf(w, "Body preview: showing %d of %d characters across %s.\n", shownCharacters, totalCharacters, scope)
+	}
+	return allocations
+}
+
+func printMessageHeading(w io.Writer, message message, allocation int) {
+	fmt.Fprintf(w, "## Message %s\n", message.ID)
+	printMessageMetadata(w, message)
+	printMessageBody(w, message, allocation, true)
 }
 
 func printMessage(w io.Writer, message message, bodyBudget int, includeThread bool) {
@@ -1258,15 +1349,23 @@ func printMessage(w io.Writer, message message, bodyBudget int, includeThread bo
 		allocation = bodyBudget
 	}
 	printMessageBody(w, message, allocation, true)
-	if len(message.Assets) > 0 {
-		fmt.Fprintln(w, "Attachments:")
-		for _, attached := range message.Assets {
-			fmt.Fprintf(w, "- %s · %s · %d bytes · %s\n", assetFileName(attached), assetContentType(attached), attached.SizeBytes, attached.ID)
-		}
+	printMessageAttachments(w, message)
+}
+
+func printMessageAttachments(w io.Writer, message message) {
+	if len(message.Assets) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "Attachments:")
+	for _, attached := range message.Assets {
+		fmt.Fprintf(w, "- %s · %s · %d bytes · %s\n", assetFileName(attached), assetContentType(attached), attached.SizeBytes, attached.ID)
 	}
 }
 
 func printMessageMetadata(w io.Writer, message message) {
+	if message.Position > 0 {
+		fmt.Fprintf(w, "Position: %d\n", message.Position)
+	}
 	fmt.Fprintf(w, "Author: %s\n", attributionLabel(message.CreatedByUserDisplayName, message.CreatedByActorName, message.Author))
 	fmt.Fprintf(w, "Created: %s\n", message.CreatedAt)
 	fmt.Fprintf(w, "Content type: %s\n", messageContentType(message))
@@ -1407,13 +1506,30 @@ func renderThreadMarkdown(thread thread) string {
 	fmt.Fprintf(&builder, "- Created by: %s\n", attributionLabel(thread.CreatedByUserDisplayName, thread.CreatedByActorName, thread.CreatedBy))
 	fmt.Fprintf(&builder, "- Visibility: %s\n", visibilitySummaryLabel(thread.VisibilitySummary))
 	fmt.Fprintf(&builder, "- Messages: %d\n", len(thread.Messages))
-	for _, message := range thread.Messages {
-		fmt.Fprintf(&builder, "\n---\n\n## Message `%s`\n\n", message.ID)
-		fmt.Fprintf(&builder, "- Author: %s\n", attributionLabel(message.CreatedByUserDisplayName, message.CreatedByActorName, message.Author))
-		fmt.Fprintf(&builder, "- Created: %s\n", message.CreatedAt)
-		fmt.Fprintf(&builder, "- Content type: %s\n", messageContentType(message))
-		fmt.Fprintf(&builder, "- Characters: %d\n", utf8.RuneCountInString(message.Body))
-		fmt.Fprintf(&builder, "- Attachments: %d\n\n", len(message.Assets))
+	writeMessagesMarkdown(&builder, thread.Messages)
+	return builder.String()
+}
+
+func renderMessagesMarkdown(threadID string, after string, messages []message) string {
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "# Messages after %s\n\n", after)
+	fmt.Fprintf(&builder, "- Thread: `%s`\n", threadID)
+	fmt.Fprintf(&builder, "- Messages: %d\n", len(messages))
+	writeMessagesMarkdown(&builder, messages)
+	return builder.String()
+}
+
+func writeMessagesMarkdown(builder *strings.Builder, messages []message) {
+	for _, message := range messages {
+		fmt.Fprintf(builder, "\n---\n\n## Message `%s`\n\n", message.ID)
+		if message.Position > 0 {
+			fmt.Fprintf(builder, "- Position: %d\n", message.Position)
+		}
+		fmt.Fprintf(builder, "- Author: %s\n", attributionLabel(message.CreatedByUserDisplayName, message.CreatedByActorName, message.Author))
+		fmt.Fprintf(builder, "- Created: %s\n", message.CreatedAt)
+		fmt.Fprintf(builder, "- Content type: %s\n", messageContentType(message))
+		fmt.Fprintf(builder, "- Characters: %d\n", utf8.RuneCountInString(message.Body))
+		fmt.Fprintf(builder, "- Attachments: %d\n\n", len(message.Assets))
 		builder.WriteString(message.Body)
 		if !strings.HasSuffix(message.Body, "\n") {
 			builder.WriteString("\n")
@@ -1421,11 +1537,10 @@ func renderThreadMarkdown(thread thread) string {
 		if len(message.Assets) > 0 {
 			builder.WriteString("\n### Attachments\n\n")
 			for _, attached := range message.Assets {
-				fmt.Fprintf(&builder, "- `%s` (%s, %d bytes, `%s`)\n", assetFileName(attached), assetContentType(attached), attached.SizeBytes, attached.ID)
+				fmt.Fprintf(builder, "- `%s` (%s, %d bytes, `%s`)\n", assetFileName(attached), assetContentType(attached), attached.SizeBytes, attached.ID)
 			}
 		}
 	}
-	return builder.String()
 }
 
 func writeOutputFile(outputPath string, contents []byte, force bool) error {

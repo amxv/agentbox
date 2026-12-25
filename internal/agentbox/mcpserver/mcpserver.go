@@ -83,12 +83,16 @@ func (s *Server) build() *mcp.Server {
 	server.AddTool(&mcp.Tool{
 		Name:        "get_thread",
 		Title:       "Get thread",
-		Description: "Read an Agentbox thread and its messages. Attachments are returned as metadata with asset IDs; use read_attachment for raw text/code contents or download_attachment for the original file.",
+		Description: "Read an Agentbox thread and its messages. Every message has a position, counting from 1. If you have read the thread before, pass after to get only newer messages instead of reading the whole thread again. Attachments are returned as metadata with asset IDs; use read_attachment for raw text/code contents or download_attachment for the original file.",
 		InputSchema: objectSchema(map[string]any{
 			"thread_id": map[string]any{"type": "string", "minLength": 1},
+			"after":     map[string]any{"type": "integer", "minimum": 0, "description": "Return only messages later than this position. Use the position of the last message you read, or next_after from your last call."},
+			"limit":     map[string]any{"type": "integer", "minimum": 1, "maximum": service.MaxMessagePageLimit, "description": "Most messages to return. With after or limit, the default is 50. Without either, the whole thread is returned."},
 		}, []string{"thread_id"}),
 		OutputSchema: objectSchema(map[string]any{
-			"thread": map[string]any{},
+			"thread":     map[string]any{},
+			"has_more":   map[string]any{"type": "boolean", "description": "Only with after or limit: more messages follow. Call again with after set to next_after."},
+			"next_after": map[string]any{"type": "integer", "description": "Only with after or limit: the position to pass as after next time."},
 		}, []string{"thread"}),
 		Annotations: toolAnnotations(),
 	}, s.getThread)
@@ -233,12 +237,28 @@ func (s *Server) searchThreads(ctx context.Context, req *mcp.CallToolRequest) (*
 func (s *Server) getThread(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	var input struct {
 		ThreadID string `json:"thread_id"`
+		After    *int64 `json:"after"`
+		Limit    *int   `json:"limit"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
 		return errorResult(req, err), nil
 	}
 	if err := validate.ThreadID(input.ThreadID); err != nil {
 		return errorResult(req, err), nil
+	}
+	if input.After != nil || input.Limit != nil {
+		after, limit := int64(0), 0
+		if input.After != nil {
+			after = *input.After
+		}
+		if input.Limit != nil {
+			limit = *input.Limit
+		}
+		page, err := s.svc.GetThreadMessagesAfter(ctx, s.auth, input.ThreadID, after, limit)
+		if err != nil {
+			return errorResult(req, err), nil
+		}
+		return result("Fetched Agentbox messages.", map[string]any{"thread": page.Thread, "has_more": page.HasMore, "next_after": page.NextAfter}), nil
 	}
 	thread, err := s.svc.GetThread(ctx, s.auth, input.ThreadID)
 	if err != nil {
