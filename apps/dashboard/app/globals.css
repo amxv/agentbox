@@ -208,6 +208,59 @@
 }
 
 /*
+ * The composer grows out of its button and shrinks back into it. Only transform
+ * and opacity change, so the browser moves finished pictures around and neither
+ * lays out nor paints anything on the way.
+ *
+ * Squeezed to the size of the button, the sheet's own corners would look sharp.
+ * So it has two backgrounds: ::before is rounded to look like the button when
+ * squeezed, and ::after, the look of the open sheet, fades in over it. The
+ * sheet as a whole is see-through at the button, which blends the label into it.
+ */
+.composer-shade { transition: opacity 180ms linear; }
+.composer-shade:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+
+.composer-sheet {
+  --composer-ease: cubic-bezier(.32, .72, 0, 1);
+  isolation: isolate;
+  transform-origin: 0 0;
+  transition: transform 220ms var(--composer-ease), opacity 40ms linear;
+}
+.composer-sheet::before, .composer-sheet::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--popover);
+  content: "";
+}
+.composer-sheet::before { border-radius: var(--button-radius); }
+.composer-sheet::after {
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px var(--border), 0 30px 80px -30px rgb(0 0 0 / .35);
+  transition: opacity 40ms linear;
+}
+.composer-sheet > form { transition: opacity 120ms linear 50ms; }
+/* A colour that fades, like the edge of a field that gets focus, would paint the moving sheet again for every frame. */
+.composer-sheet > form * { transition: none; }
+
+.composer-sheet:is([data-starting-style], [data-ending-style]) {
+  transform: var(--at-button);
+  opacity: 0;
+}
+.composer-sheet:is([data-starting-style], [data-ending-style])::after,
+.composer-sheet:is([data-starting-style], [data-ending-style]) > form { opacity: 0; }
+
+/* The place of the button is measured in this state, and has to apply at once. */
+.composer-sheet[data-starting-style] { transition: none; }
+.composer-sheet[data-ending-style] { transition: transform 180ms var(--composer-ease), opacity 60ms linear 120ms; }
+.composer-sheet[data-ending-style]::after { transition: opacity 40ms linear 40ms; }
+.composer-sheet[data-ending-style] > form { transition: opacity 60ms linear; }
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-sheet:is([data-starting-style], [data-ending-style]) { transform: none; }
+}
+
+/*
  * Reader typography for messages and Markdown attachments: a quiet serif
  * hierarchy, hairline structure, and mono only for code and labels.
  */

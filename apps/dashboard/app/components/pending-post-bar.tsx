@@ -72,8 +72,8 @@ export function PendingPostBar() {
     <div
       className={cn(
         "pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3",
-        // A thread has the bar for adding a post at the bottom.
-        openThreadId ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom))]" : "bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
+        // A thread has the button for adding a post at the bottom.
+        openThreadId ? "bottom-[calc(4.5rem+env(safe-area-inset-bottom))] sm:bottom-20" : "bottom-[max(0.75rem,env(safe-area-inset-bottom))]"
       )}
       role="status"
       data-pending-post
