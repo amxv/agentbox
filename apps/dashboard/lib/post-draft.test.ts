@@ -5,7 +5,7 @@ import {
   editDraft,
   EMPTY_DRAFT,
   NEW_THREAD_SLOT,
-  removeAllDrafts,
+  removeDrafts,
   removePostedDraft,
   restoreDraft,
   storeDraft
@@ -72,9 +72,18 @@ test("signing out removes every draft and nothing else", () => {
   storage.setItem("agentbox_theme", "dark");
   storeDraft(storage, key, { ...EMPTY_DRAFT, body: "one" });
   storeDraft(storage, draftStorageKey("usr_2", NEW_THREAD_SLOT), { ...EMPTY_DRAFT, title: "two" });
-  removeAllDrafts(storage);
+  removeDrafts(storage);
   assert.equal(storage.length, 1);
   assert.equal(storage.getItem("agentbox_theme"), "dark");
+});
+
+test("another person signing in removes the drafts of the one before", () => {
+  const storage = memoryStorage();
+  storeDraft(storage, key, { ...EMPTY_DRAFT, body: "one" });
+  storeDraft(storage, draftStorageKey("usr_2", "thr_1"), { ...EMPTY_DRAFT, body: "two" });
+  removeDrafts(storage, "usr_2");
+  assert.equal(restoreDraft(storage, key).body, "");
+  assert.equal(restoreDraft(storage, draftStorageKey("usr_2", "thr_1")).body, "two");
 });
 
 test("an unreadable draft counts as empty", () => {

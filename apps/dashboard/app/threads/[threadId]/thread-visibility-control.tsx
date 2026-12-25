@@ -60,7 +60,9 @@ import {
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
+import { apiFetch } from "../../components/api-fetch";
 import { loginPathForCurrentPage } from "../../components/api-paths";
+import { useOffline } from "../../components/use-offline";
 
 type Team = {
   id: string;
@@ -96,6 +98,7 @@ async function responseJSON(response: Response) {
 
 export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
   const router = useRouter();
+  const offline = useOffline();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -112,7 +115,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const visibilityResponse = await fetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, { cache: "no-store" });
+      const visibilityResponse = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, { cache: "no-store" });
       if (visibilityResponse.status === 401 || visibilityResponse.status === 403) {
         router.replace(loginPathForCurrentPage());
         return;
@@ -136,9 +139,10 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
   }, [router, threadId]);
 
   useEffect(() => {
+    if (offline) return;
     const timer = window.setTimeout(() => { void load(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [load]);
+  }, [load, offline]);
 
   const availableTeams = useMemo(() => {
     const byID = new Map<string, Team>();
@@ -170,7 +174,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, {
+      const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -190,7 +194,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
       setPublicLink(nextVisibility.public_link ?? null);
       setGeneratedPublicURL(nextVisibility.public_url ?? "");
 
-      const accessCheck = await fetch(`/api/threads/${encodeURIComponent(threadId)}`, { cache: "no-store" });
+      const accessCheck = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}`, { cache: "no-store" });
       if (accessCheck.status === 404 || accessCheck.status === 403) {
         router.replace("/threads");
         router.refresh();
@@ -210,7 +214,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
     setError(null);
     setCopied(false);
     try {
-      const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, {
+      const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(rotate ? { regenerate_public_link: true } : { public: true })
@@ -239,7 +243,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
     setPublicBusy("revoke");
     setError(null);
     try {
-      const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, {
+      const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ public: false })
@@ -279,8 +283,11 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
   const sharedCount = visibility?.shared_teams.length ?? 0;
   const isPublic = visibility?.public ?? false;
   const teamLabel = sharedCount === 0 ? "" : sharedCount === 1 ? visibility?.shared_teams[0]?.name ?? "1 team" : `${sharedCount} teams`;
-  const label = loading ? "Visibility" : isPublic && teamLabel ? `${teamLabel} + public` : isPublic ? "Public" : teamLabel || "Private";
+  const label = !visibility ? "Visibility" : isPublic && teamLabel ? `${teamLabel} + public` : isPublic ? "Public" : teamLabel || "Private";
   const privateOnly = selectedTeamIDs.length === 0 && !isPublic;
+
+  // Who can see the thread isn't saved on the device, and a guess could be wrong.
+  if (offline && !visibility) return null;
 
   return (
     <>

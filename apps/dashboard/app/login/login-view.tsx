@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { startNewSession } from "../components/panel-session";
 import { fetchSession } from "../components/session";
 import { BusyLabel } from "../components/busy-label";
 import { AuthShell } from "./auth-shell";
@@ -38,6 +39,7 @@ export function LoginView() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+      startNewSession();
       goTo(next, router);
     } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setLoading(false); }

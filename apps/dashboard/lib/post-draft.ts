@@ -80,10 +80,11 @@ export function removePostedDraft(storage: DraftStorage, key: string, postKey: s
   if (parseDraft(storage.getItem(key)).postKey === postKey) storage.removeItem(key);
 }
 
-/** Removes every draft on this device, whoever wrote it. */
-export function removeAllDrafts(storage: DraftStorage) {
+/** Removes the drafts on this device: everyone's, or everyone's but one person's. */
+export function removeDrafts(storage: DraftStorage, exceptUserId?: string) {
+  const kept = exceptUserId === undefined ? undefined : draftStorageKey(exceptUserId, "");
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
   for (const key of keys) {
-    if (key?.startsWith(DRAFT_PREFIX)) storage.removeItem(key);
+    if (key?.startsWith(DRAFT_PREFIX) && !(kept && key.startsWith(kept))) storage.removeItem(key);
   }
 }

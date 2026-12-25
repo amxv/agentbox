@@ -7,6 +7,7 @@ import { AuthShell } from "../login/auth-shell";
 import styles from "../login/auth.module.css";
 import { Spinner } from "@/components/ui/spinner";
 import { BusyLabel } from "../components/busy-label";
+import { startNewSession } from "../components/panel-session";
 
 type InvitationState = "checking" | "valid" | "invalid";
 
@@ -68,6 +69,7 @@ export function SignupView() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Registration could not be completed.");
+      startNewSession();
       router.replace(data.redirect ?? "/onboarding");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

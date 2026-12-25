@@ -1,6 +1,12 @@
-/** API paths shared by views that prefetch for one another, and the way to the sign-in page. */
+/** API paths shared by views that prefetch for one another, and the way to the sign-in page. `lib/offline-store.ts` recognises the ones it saves. */
 export function threadViewPath(threadId: string) {
   return `/api/threads/${encodeURIComponent(threadId)}/view`;
+}
+
+/** The thread that the address bar is on. */
+export function threadIdFromPath(pathname: string) {
+  const [, section, id, ...rest] = pathname.split("/");
+  return section === "threads" && id && rest.length === 0 ? decodeURIComponent(id) : null;
 }
 
 export function threadDisplayPreferencePath(threadId: string) {

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AlignLeftIcon, WandSparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { fetchCached, readCache, writeCache } from "./api-cache";
+import { fetchOrSaved, readCache, writeCache } from "./api-cache";
+import { apiFetch, NoAnswerError } from "./api-fetch";
 import { threadDisplayPreferencePath } from "./api-paths";
 
 type MarkdownPreference = {
@@ -121,9 +122,13 @@ function useServerThreadMarkdownPreview(threadId: string, enabled: boolean) {
     const controller = new AbortController();
     void (async () => {
       try {
-        const payload = await fetchCached<PreferencePayload>(url, controller.signal);
+        const { data } = await fetchOrSaved<PreferencePayload>(url, controller.signal).catch((err) => {
+          // The thread says itself that there is no connection. Its messages show as they were posted.
+          if (err instanceof NoAnswerError) return { data: {} as PreferencePayload };
+          throw err;
+        });
         if (controller.signal.aborted) return;
-        const preference = parsePreference(JSON.stringify(payload.preference));
+        const preference = parsePreference(JSON.stringify(data.preference ?? {}));
         latestRef.current = { key: threadId, preference };
         setState({ key: threadId, preference, ready: true, error: null });
       } catch (err) {
@@ -156,7 +161,7 @@ function useServerThreadMarkdownPreview(threadId: string, enabled: boolean) {
         all_plain_as_markdown: preference.allPlainAsMarkdown,
         message_preferences: preference.messagePreferences
       });
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body,

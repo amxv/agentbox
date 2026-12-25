@@ -6,14 +6,15 @@ import {
   ChevronDownIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
+  CloudOffIcon,
   DownloadIcon,
   EyeIcon,
   FileTextIcon,
   MessageSquareIcon,
   ShieldAlertIcon
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,12 +39,16 @@ import { ThreadLinkMenu } from "../../components/thread-link-menu";
 import { MessageContent } from "./message-content";
 import { MessageMenu } from "./message-menu";
 import { AddPost } from "../../components/add-post";
-import { dropCached, fetchCached, readCache, UnauthorizedError } from "../../components/api-cache";
-import { loginPathForCurrentPage, threadViewPath } from "../../components/api-paths";
+import { ApiError, dropCached, fetchCached, fetchOrSaved, readCache, UnauthorizedError, type Loaded } from "../../components/api-cache";
+import { apiFetch, NoAnswerError } from "../../components/api-fetch";
+import { loginPathForCurrentPage, threadIdFromPath, threadViewPath } from "../../components/api-paths";
 import { useThreadTitle } from "../../components/use-thread-title";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
 import { markThreadShown, shownPosition, updateReaderState, type ReaderState } from "../../components/reader-state";
+import { NeedsConnection, SavedCopyNotice } from "../../components/saved-copy-notice";
+import { noteThreadOpened } from "../../components/saved-copies";
+import { useOffline } from "../../components/use-offline";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
 import { usePanelSession } from "../../components/panel-session";
@@ -183,7 +188,31 @@ function initiallyExpanded(thread: Thread | null | undefined, linkedMessageId: s
   return expanded;
 }
 
-export function ThreadView({ threadId }: { threadId: string }) {
+const subscribeToNothing = () => () => undefined;
+
+/**
+ * Reads the thread's ID from the address once React has taken over the page.
+ * Without a connection every thread opens from one saved page, so nothing
+ * that depends on the ID may be in the HTML.
+ */
+export function ThreadView() {
+  const threadId = threadIdFromPath(usePathname());
+  const mounted = useSyncExternalStore(subscribeToNothing, () => true, () => false);
+  if (!mounted || !threadId) {
+    return (
+      <PanelMain className="gap-6 pb-10 sm:gap-8 sm:pb-14">
+        <div className="flex flex-col gap-3 border-b pb-6" aria-hidden="true">
+          <Skeleton className="h-8 w-3/5 max-w-md" />
+          <Skeleton className="h-4 w-52" />
+        </div>
+        <MessageSkeleton />
+      </PanelMain>
+    );
+  }
+  return <OpenThread key={threadId} threadId={threadId} />;
+}
+
+function OpenThread({ threadId }: { threadId: string }) {
   const router = useRouter();
   const { loading: sessionLoading } = usePanelSession();
   // A link to one post opens the thread there, with that post expanded.
@@ -192,6 +221,10 @@ export function ThreadView({ threadId }: { threadId: string }) {
   const [shownBefore] = useState(() => shownPosition(threadId));
   const [loading, setLoading] = useState(() => thread === null);
   const [error, setError] = useState<string | null>(null);
+  /** When the thread on screen was saved, if there was no connection to load it. */
+  const [savedAt, setSavedAt] = useState<number | undefined>();
+  const [needsConnection, setNeedsConnection] = useState(false);
+  const offline = useOffline() || savedAt !== undefined;
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread, linkedMessageId, shownBefore));
@@ -255,6 +288,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
     const cached = options.quiet ? undefined : readCache<ThreadViewResponse>(url)?.thread;
     if (!options.quiet) {
       setError(null);
+      setNeedsConnection(false);
       setAssetResolutions({});
       setMarkdownPreviewBodies({});
       setMarkdownPreviewErrors({});
@@ -267,17 +301,31 @@ export function ThreadView({ threadId }: { threadId: string }) {
       }
     }
     try {
-      const data = await fetchCached<ThreadViewResponse>(url, options.signal);
+      // A quiet refresh leaves the screen as it is when there is no answer.
+      const { data, savedAt: copySavedAt }: Loaded<ThreadViewResponse> = options.quiet
+        ? { data: await fetchCached<ThreadViewResponse>(url, options.signal) }
+        : await fetchOrSaved<ThreadViewResponse>(url, options.signal);
       if (options.signal?.aborted) return;
       apply(data.thread, options.quiet || Boolean(cached));
+      setSavedAt(copySavedAt);
+      setNeedsConnection(false);
       if (!options.quiet) setFirstUnseenId(unseenMessages(data.thread, shownBefore)[0]?.id);
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         router.replace(loginPathForCurrentPage());
         return;
       }
-      if (!options.signal?.aborted && !options.quiet && !cached) {
-        setError(err instanceof Error ? err.message : String(err));
+      if (options.signal?.aborted) return;
+      if (err instanceof ApiError && err.status === 404) {
+        // It was deleted, or is no longer shared with this person.
+        currentThread.current = null;
+        setThread(null);
+        setSavedAt(undefined);
+        setNeedsConnection(false);
+        setError(err.message);
+      } else if (!options.quiet && !cached) {
+        if (err instanceof NoAnswerError) setNeedsConnection(true);
+        else setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
       if (!options.quiet && !options.signal?.aborted) {
@@ -297,20 +345,33 @@ export function ThreadView({ threadId }: { threadId: string }) {
     };
   }, [loadThread]);
 
+  useEffect(() => { void noteThreadOpened(threadId); }, [threadId]);
+
+  const outOfTouch = savedAt !== undefined || needsConnection;
   useEffect(() => {
     const controller = new AbortController();
     probedAt.current = Date.now();
 
     async function checkForNewMessages() {
-      if (document.hidden || pendingProbe.current || !currentThread.current) return;
+      if (document.hidden || pendingProbe.current) return;
+      if (!outOfTouch && !currentThread.current) return;
       pendingProbe.current = true;
       probedAt.current = Date.now();
       try {
-        const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/activity`, {
+        if (outOfTouch) {
+          // A thread that was saved, or never came, has to be loaded whether or not anything changed.
+          await loadThread({ quiet: true, signal: controller.signal });
+          return;
+        }
+        const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/activity`, {
           cache: "no-store", signal: controller.signal
         });
         if (response.status === 401) {
           router.replace(loginPathForCurrentPage());
+          return;
+        }
+        if (response.status === 404) {
+          await loadThread({ quiet: true, signal: controller.signal });
           return;
         }
         if (!response.ok) return;
@@ -331,26 +392,32 @@ export function ThreadView({ threadId }: { threadId: string }) {
       }
     }
 
+    function reconnect() {
+      if (outOfTouch) void checkForNewMessages();
+    }
+
     const timer = window.setInterval(() => { void checkForNewMessages(); }, THREAD_POLL_INTERVAL_MS);
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("focus", resume);
+    window.addEventListener("online", reconnect);
     return () => {
       controller.abort();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
+      window.removeEventListener("online", reconnect);
     };
-  }, [loadThread, router, threadId]);
+  }, [loadThread, outOfTouch, router, threadId]);
 
   useEffect(() => {
     const assets = thread?.messages.flatMap((message) => message.assets).filter(isPreviewableImage) ?? [];
-    if (assets.length === 0) return;
+    if (assets.length === 0 || offline) return;
 
     for (const asset of assets) {
       if (!asset.preview_path || previewRequests.current.has(asset.id)) continue;
       const controller = new AbortController();
       previewRequests.current.set(asset.id, controller);
-      void fetch(asset.preview_path, { cache: "no-store", signal: controller.signal })
+      void apiFetch(asset.preview_path, { cache: "no-store", signal: controller.signal })
         .then(async (response) => {
           const data = await response.json().catch(() => ({}));
           if (!response.ok) {
@@ -378,6 +445,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
         })
         .catch((err) => {
           if (err instanceof DOMException && err.name === "AbortError") return;
+          // Tried again once there is a connection.
+          if (err instanceof NoAnswerError) previewRequests.current.delete(asset.id);
           setAssetResolutions((current) => ({
             ...current,
             [asset.id]: { ...current[asset.id], available: true, preview_failed: true }
@@ -385,15 +454,16 @@ export function ThreadView({ threadId }: { threadId: string }) {
         });
     }
 
-  }, [thread]);
+  }, [offline, thread]);
 
   // Opening a thread marks it read, up to the last message on screen. A tab in
   // the background has not shown anything yet. While a cached copy is on screen,
   // wait for the server: its answer has to say how far was read before now.
-  // Leaving earlier counts as having seen the copy.
+  // Leaving earlier counts as having seen the copy. Without a connection the
+  // server can't be told, so the thread stays unread until it is opened with one.
   const messagesShown = !loading && markdownPreview.ready && !error;
   useEffect(() => {
-    if (!thread || !messagesShown) return;
+    if (!thread || !messagesShown || offline) return;
     const { id, messages, reader } = thread;
     if (messages.length <= (reader?.last_read_position ?? 0)) return;
     function markShown() {
@@ -403,7 +473,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
     markShown();
     document.addEventListener("visibilitychange", markShown);
     return () => document.removeEventListener("visibilitychange", markShown);
-  }, [answered, messagesShown, thread]);
+  }, [answered, messagesShown, offline, thread]);
 
   async function toggleArchived() {
     if (!thread || archiving) return;
@@ -484,7 +554,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
   async function getSignedAssetURL(asset: Asset, kind: "download" | "preview") {
     const path = kind === "preview" ? asset.preview_path : asset.download_path;
     if (!path || asset.purged_at) throw new Error("Attachment unavailable");
-    const response = await fetch(path, { cache: "no-store" });
+    const response = await apiFetch(path, { cache: "no-store" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
     if (data.available === false) {
@@ -546,7 +616,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
     try {
       // Read through the dashboard's origin: signed storage URLs are not
       // readable cross-origin from every dashboard domain.
-      const response = await fetch(`/assets/${encodeURIComponent(asset.id)}/preview-text`, { cache: "no-store" });
+      const response = await apiFetch(`/assets/${encodeURIComponent(asset.id)}/preview-text`, { cache: "no-store" });
       if (response.status === 410) {
         const data = await response.json().catch(() => ({}));
         const unavailableReason = data.error || "Attachment unavailable";
@@ -583,8 +653,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
     if (asset && !expandedMarkdownPreviews.has(asset.id)) void toggleMarkdownPreview(asset);
   });
   useEffect(() => {
-    if (thread) openSingleMessagePreview(thread);
-  }, [thread]);
+    if (thread && !offline) openSingleMessagePreview(thread);
+  }, [offline, thread]);
 
   async function downloadAllAttachments(message: Message) {
     const assets = message.assets.filter((asset) => asset.download_path && !asset.purged_at && assetResolutions[asset.id]?.available !== false);
@@ -667,6 +737,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
             ) : null}
           </div>
         </header>
+
+        {savedAt !== undefined ? <SavedCopyNotice savedAt={savedAt} /> : null}
+        {needsConnection ? <NeedsConnection>This thread isn&apos;t saved on this device yet. Open it once with a connection.</NeedsConnection> : null}
 
         {error ? (
           <Alert variant="destructive">
@@ -787,7 +860,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                         <section className="flex min-w-0 flex-col gap-2" aria-label="Attachments">
                           {message.assets.length > 1 && message.assets.some((asset) => asset.download_path && !asset.purged_at) ? (
                             <div className="flex justify-end">
-                              <Button variant="ghost" size="xs" disabled={downloadAllBusy === message.id} onClick={() => void downloadAllAttachments(message)}>
+                              <Button variant="ghost" size="xs" disabled={offline || downloadAllBusy === message.id} onClick={() => void downloadAllAttachments(message)}>
                                 <BusyLabel busy={downloadAllBusy === message.id}>
                                   <DownloadIcon data-icon="inline-start" />
                                   Download all
@@ -799,6 +872,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
                             <AttachmentItem
                               key={asset.id}
                               asset={asset}
+                              offline={offline}
                               resolution={assetResolutions[asset.id]}
                               previewBusy={assetBusy === `preview:${asset.id}`}
                               downloadBusy={assetBusy === `download:${asset.id}`}
@@ -843,6 +917,7 @@ function NewPostsLine() {
  */
 function AttachmentItem({
   asset,
+  offline,
   resolution,
   previewBusy,
   downloadBusy,
@@ -854,6 +929,8 @@ function AttachmentItem({
   onDownload
 }: {
   asset: Asset;
+  /** Only the text of posts is saved, so a file can't be opened without a connection. */
+  offline: boolean;
   resolution?: AssetResolution;
   previewBusy: boolean;
   downloadBusy: boolean;
@@ -869,6 +946,7 @@ function AttachmentItem({
   const image = isPreviewableImage(asset);
   const markdown = Boolean(asset.preview_path && isMarkdownAsset(asset));
   const showMarkdown = markdownOpen && markdownBody !== undefined;
+  const needsConnection = offline && !asset.purged_at && !unavailable;
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -876,18 +954,18 @@ function AttachmentItem({
         // eslint-disable-next-line @next/next/no-img-element
         <img className="max-h-[40rem] w-full rounded-[14px] border bg-secondary object-contain" src={resolution.preview_url} alt={asset.file_name} loading="lazy" />
       ) : null}
-      {image && !resolution?.preview_url && !resolution?.preview_failed && !unavailable && !asset.purged_at ? (
+      {image && !resolution?.preview_url && !resolution?.preview_failed && !unavailable && !asset.purged_at && !offline ? (
         <Skeleton className="h-64 w-full rounded-[14px]" />
       ) : null}
       <div className={cn("flex min-w-0 items-center gap-3 rounded-xl border bg-card py-2 pr-2 pl-2.5", (asset.purged_at || unavailable) && "opacity-70")}>
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-secondary text-foreground"><FileTextIcon className="size-4" /></span>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-secondary text-foreground">{needsConnection ? <CloudOffIcon className="size-4" /> : <FileTextIcon className="size-4" />}</span>
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[13.5px] font-medium" title={asset.file_name}>{asset.file_name}</span>
           <span className="truncate font-mono text-[10.5px] tracking-[0.02em] text-muted-foreground">
-            {asset.purged_at ? "Deleted by deployment owner" : unavailable ? unavailableReason : `${asset.mime_type ?? "Unknown type"} · ${formatBytes(asset.size_bytes)}`}
+            {asset.purged_at ? "Deleted by deployment owner" : unavailable ? unavailableReason : `${needsConnection ? "Needs a connection · " : ""}${asset.mime_type ?? "Unknown type"} · ${formatBytes(asset.size_bytes)}`}
           </span>
         </div>
-        {!asset.purged_at && !unavailable ? (
+        {!asset.purged_at && !unavailable && !needsConnection ? (
           <div className="flex shrink-0 items-center gap-0.5">
             {markdown ? (
               <Button size="sm" variant={markdownOpen ? "secondary" : "ghost"} disabled={previewBusy} onClick={onToggleMarkdown} aria-pressed={markdownOpen}>
