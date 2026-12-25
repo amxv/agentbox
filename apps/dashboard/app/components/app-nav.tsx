@@ -29,11 +29,14 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { AgentboxLogo } from "./agentbox-logo";
+import type { SavedPerson } from "@/lib/offline-store";
 import { clearCache } from "./api-cache";
+import { NoAnswerError } from "./api-fetch";
 import { panelContainer } from "./panel-shell";
 import { usePanelSession } from "./panel-session";
 import { clearShownThreads } from "./reader-state";
-import { signOutSession, type AuthContext } from "./session";
+import { wipeSavedCopies } from "./saved-copies";
+import { signOutSession } from "./session";
 import { ThemeSwitcher } from "./theme-switcher";
 import { clearDrafts } from "./use-post-draft";
 
@@ -76,19 +79,25 @@ export function AppNav() {
   const pathname = usePathname();
   const { auth, loading, clear } = usePanelSession();
   const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const links = auth?.is_owner ? [...PRIMARY_LINKS, ...OWNER_LINKS] : PRIMARY_LINKS;
   const accountLabel = auth?.user_display_name?.trim() || "Account";
 
   async function handleSignOut() {
     setSigningOut(true);
+    setSignOutError(null);
     try {
       await signOutSession();
       clearCache();
       clearShownThreads();
       clearDrafts();
+      await wipeSavedCopies();
       clear();
       window.location.href = "/login";
-    } catch {
+    } catch (err) {
+      setSignOutError(err instanceof NoAnswerError
+        ? "Signing out needs a connection. You are still signed in, and this device keeps its saved threads."
+        : `Could not sign out: ${err instanceof Error ? err.message : String(err)}`);
       setSigningOut(false);
     }
   }
@@ -103,7 +112,7 @@ export function AppNav() {
 
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <div className="hidden sm:block"><ThemeSwitcher compact /></div>
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => { if (open) setSignOutError(null); }}>
             <DropdownMenuTrigger
               render={<Button variant="ghost" className="h-9 max-w-56 gap-2 pr-2.5 pl-1 text-foreground" disabled={!auth} />}
             >
@@ -115,7 +124,7 @@ export function AppNav() {
               <MenuIcon className="md:hidden" />
               <span className="sr-only">Open account and navigation menu</span>
             </DropdownMenuTrigger>
-            <NavigationMenuContent auth={auth} links={links} pathname={pathname} signingOut={signingOut} onSignOut={handleSignOut} />
+            <NavigationMenuContent auth={auth} links={links} pathname={pathname} signingOut={signingOut} signOutError={signOutError} onSignOut={handleSignOut} />
           </DropdownMenu>
         </div>
       </div>
@@ -128,12 +137,14 @@ function NavigationMenuContent({
   links,
   pathname,
   signingOut,
+  signOutError,
   onSignOut
 }: {
-  auth: AuthContext | null;
+  auth: SavedPerson | null;
   links: NavLink[];
   pathname: string | null;
   signingOut: boolean;
+  signOutError: string | null;
   onSignOut: () => Promise<void>;
 }) {
   return (
@@ -175,10 +186,11 @@ function NavigationMenuContent({
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem variant="destructive" disabled={signingOut} onClick={() => void onSignOut()}>
+            <DropdownMenuItem variant="destructive" disabled={signingOut} closeOnClick={false} onClick={() => void onSignOut()}>
               {signingOut ? <Spinner /> : <LogOutIcon />}
               Sign out
             </DropdownMenuItem>
+            {signOutError ? <p className="px-3 pt-1 pb-2 text-[13px]/relaxed text-destructive" role="alert">{signOutError}</p> : null}
           </DropdownMenuGroup>
         </>
       ) : null}

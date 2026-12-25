@@ -18,13 +18,18 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MessageComposer } from "../components/message-composer";
-import { fetchCached, prefetchCached, readCache, UnauthorizedError } from "../components/api-cache";
+import { fetchCached, fetchOrSaved, prefetchCached, readCache, UnauthorizedError } from "../components/api-cache";
+import { apiFetch, NoAnswerError } from "../components/api-fetch";
 import { threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
 import { attributionLabel } from "../components/attribution";
 import { usePanelSession } from "../components/panel-session";
 import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } from "../components/reader-state";
+import { NeedsConnection, SavedCopyNotice } from "../components/saved-copy-notice";
+import { saveNewestThreads } from "../components/save-newest";
 import { ThreadSourceIcon, NamedIcon } from "../components/thread-source-icon";
+import { useOffline } from "../components/use-offline";
 import { usePostDraft } from "../components/use-post-draft";
+import { BOARD_PATH, TEAMS_PATH } from "@/lib/offline-store";
 import { NEW_THREAD_SLOT } from "@/lib/post-draft";
 import { previewLine } from "@/lib/preview-line";
 import { shortRelativeTime } from "@/lib/relative-time";
@@ -89,7 +94,6 @@ function threadQuery(filter: BoardFilter, searchQuery: string, cursor?: string, 
 
 type ThreadListResponse = { threads?: Thread[]; page?: ThreadPageInfo };
 type TeamsResponse = { teams?: Team[] };
-const TEAMS_PATH = "/api/me/teams";
 
 function threadsPath(filter: BoardFilter, searchQuery: string) {
   return `/api/threads?${threadQuery(filter, searchQuery).toString()}`;
@@ -142,22 +146,26 @@ function useNow() {
 export function BoardView() {
   const router = useRouter();
   const { loading: sessionLoading } = usePanelSession();
-  const [threads, setThreads] = useState<Thread[]>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.threads ?? []);
-  const [threadPage, setThreadPage] = useState<ThreadPageInfo>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.page ?? initialThreadPage);
+  const [threads, setThreads] = useState<Thread[]>(() => readCache<ThreadListResponse>(BOARD_PATH)?.threads ?? []);
+  const [threadPage, setThreadPage] = useState<ThreadPageInfo>(() => readCache<ThreadListResponse>(BOARD_PATH)?.page ?? initialThreadPage);
   const [teams, setTeams] = useState<Team[]>(() => readCache<TeamsResponse>(TEAMS_PATH)?.teams ?? []);
   const [activeFilter, setActiveFilter] = useState<BoardFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [showCreateComposer, setShowCreateComposer] = useState(false);
-  const [loading, setLoading] = useState(() => readCache<ThreadListResponse>(threadsPath("all", "")) === undefined);
+  const [loading, setLoading] = useState(() => readCache<ThreadListResponse>(BOARD_PATH) === undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** When the list on screen was saved, if there was no connection to load it. */
+  const [savedAt, setSavedAt] = useState<number | undefined>();
+  const [needsConnection, setNeedsConnection] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
   const [markReadResult, setMarkReadResult] = useState<{ error?: string } | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const now = useNow();
   const requestGeneration = useRef(0);
   const latestThreadVersion = useRef("");
+  const outOfTouch = useRef(false);
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const latestCheckInFlight = useRef<Promise<void> | null>(null);
   const inactiveSince = useRef<number | null>(null);
@@ -175,22 +183,31 @@ export function BoardView() {
     }
     setLoading(!cachedThreads);
     setError(null);
+    setNeedsConnection(false);
     try {
-      const [data, teamsData] = await Promise.all([
-        fetchCached<ThreadListResponse>(url, signal),
-        fetchCached<TeamsResponse>(TEAMS_PATH, signal)
+      const [list, teamList] = await Promise.all([
+        fetchOrSaved<ThreadListResponse>(url, signal),
+        fetchOrSaved<TeamsResponse>(TEAMS_PATH, signal).catch((err) => {
+          if (err instanceof NoAnswerError) return null;
+          throw err;
+        })
       ]);
       if (generation !== requestGeneration.current) return;
-      setThreads(data.threads ?? []);
-      setThreadPage(data.page ?? initialThreadPage);
-      setTeams(teamsData.teams ?? []);
+      setThreads(list.data.threads ?? []);
+      setThreadPage(list.data.page ?? initialThreadPage);
+      setSavedAt(list.savedAt);
+      if (teamList) setTeams(teamList.data.teams ?? []);
+      if (url === BOARD_PATH && list.savedAt === undefined) void saveNewestThreads(list.data.threads ?? []);
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") return;
       if (err instanceof UnauthorizedError) {
         router.replace("/login?next=/threads");
         return;
       }
-      if (generation === requestGeneration.current) setError(err instanceof Error ? err.message : String(err));
+      if (generation !== requestGeneration.current) return;
+      setSavedAt(undefined);
+      if (err instanceof NoAnswerError) setNeedsConnection(true);
+      else setError(err instanceof Error ? err.message : String(err));
     } finally {
       if (!signal.aborted && generation === requestGeneration.current) setLoading(false);
     }
@@ -213,6 +230,10 @@ export function BoardView() {
     latestThreadVersion.current = threadVersion(threads[0]);
   }, [threads]);
 
+  useEffect(() => {
+    outOfTouch.current = savedAt !== undefined || needsConnection;
+  }, [needsConnection, savedAt]);
+
   const refreshThreadsSilently = useCallback(() => {
     if (refreshInFlight.current) return refreshInFlight.current;
     const generation = requestGeneration.current;
@@ -223,6 +244,9 @@ export function BoardView() {
         if (generation !== requestGeneration.current) return;
         setThreads(data.threads ?? []);
         setThreadPage(data.page ?? initialThreadPage);
+        setSavedAt(undefined);
+        setNeedsConnection(false);
+        if (url === BOARD_PATH) void saveNewestThreads(data.threads ?? []);
       } catch (err) {
         if (err instanceof UnauthorizedError) router.replace("/login?next=/threads");
         // Other failures are best-effort: keep the last good list visible.
@@ -238,11 +262,13 @@ export function BoardView() {
     if (latestCheckInFlight.current || refreshInFlight.current) {
       return latestCheckInFlight.current ?? refreshInFlight.current ?? Promise.resolve();
     }
+    // A list that was saved, or never came, has to be loaded whether or not anything changed.
+    if (outOfTouch.current) return refreshThreadsSilently();
     const generation = requestGeneration.current;
     const query = threadQuery(activeFilter, submittedQuery, undefined, 1);
     const check = (async () => {
       try {
-        const response = await fetch(`/api/threads?${query.toString()}`, { cache: "no-store" });
+        const response = await apiFetch(`/api/threads?${query.toString()}`, { cache: "no-store" });
         if (response.status === 401) {
           router.replace("/login?next=/threads");
           return;
@@ -289,7 +315,7 @@ export function BoardView() {
       const inactiveFor = inactiveSince.current === null ? 0 : now - inactiveSince.current;
       inactiveSince.current = null;
       startPolling();
-      if (now - lastAutoRefreshAt.current < autoRefreshDedupMs) return;
+      if (now - lastAutoRefreshAt.current < autoRefreshDedupMs && !outOfTouch.current) return;
       lastAutoRefreshAt.current = now;
       if (inactiveFor >= fullRefreshAfterInactiveMs) {
         void refreshThreadsSilently();
@@ -335,7 +361,7 @@ export function BoardView() {
     setError(null);
     try {
       const query = threadQuery(activeFilter, submittedQuery, cursor);
-      const response = await fetch(`/api/threads?${query.toString()}`, { cache: "no-store" });
+      const response = await apiFetch(`/api/threads?${query.toString()}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
       if (generation !== requestGeneration.current) return;
@@ -354,6 +380,7 @@ export function BoardView() {
     setLoadingMore(false);
     setThreads([]);
     setThreadPage(initialThreadPage);
+    setSavedAt(undefined);
     setActiveFilter(filter);
   }
 
@@ -364,6 +391,7 @@ export function BoardView() {
     setLoadingMore(false);
     setThreads([]);
     setThreadPage(initialThreadPage);
+    setSavedAt(undefined);
     setSubmittedQuery(next);
   }
 
@@ -390,7 +418,7 @@ export function BoardView() {
   }
 
   // It covers every thread, so it is offered only where every thread is listed.
-  const canMarkAllRead = activeFilter === "all" && !submittedQuery && !loading && threads.some(isThreadUnread);
+  const canMarkAllRead = savedAt === undefined && activeFilter === "all" && !submittedQuery && !loading && threads.some(isThreadUnread);
   const visibleCountLabel = `${threads.length}${threadPage.next_cursor ? "+" : ""} ${threads.length === 1 ? "thread" : "threads"}`;
 
   return (
@@ -401,7 +429,7 @@ export function BoardView() {
             <h1 ref={headingRef} tabIndex={-1} className="font-heading text-[1.6rem] leading-none font-normal tracking-[-0.03em] outline-none sm:text-[2.2rem]">Board</h1>
             {loading ? (
               <Skeleton className="hidden h-5 w-24 sm:block" />
-            ) : (
+            ) : needsConnection ? null : (
               <p className="hidden text-[13.5px] leading-5 text-muted-foreground sm:block">{visibleCountLabel}</p>
             )}
           </div>
@@ -503,6 +531,8 @@ export function BoardView() {
         </Alert>
       ) : null}
 
+      {savedAt !== undefined ? <SavedCopyNotice savedAt={savedAt} /> : null}
+
       {showCreateComposer && !sessionLoading ? <NewThread /> : null}
 
       <section className="grid grid-cols-1" aria-label="Agentbox threads">
@@ -513,7 +543,16 @@ export function BoardView() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        {!loading && !error && threads.length === 0 ? (
+        {needsConnection ? (
+          <NeedsConnection>
+            {submittedQuery
+              ? "Search needs a connection."
+              : activeFilter === "all"
+                ? "The board isn't saved on this device yet. Open it once with a connection."
+                : "This filter needs a connection. “All” is saved on this device."}
+          </NeedsConnection>
+        ) : null}
+        {!loading && !error && !needsConnection && threads.length === 0 ? (
           <Empty className="border py-16">
             <EmptyHeader>
               <EmptyMedia variant="icon"><ClipboardListIcon /></EmptyMedia>
@@ -546,7 +585,7 @@ export function BoardView() {
             {threads.map((thread) => <ThreadRow thread={thread} now={now} key={thread.id} />)}
           </ol>
         ) : null}
-        {!loading && !error && threadPage.next_cursor ? (
+        {!loading && !error && savedAt === undefined && threadPage.next_cursor ? (
           <div className="flex justify-center pt-8">
             <Button variant="outline" disabled={loadingMore} type="button" onClick={() => void loadMoreThreads()}>
               <BusyLabel busy={loadingMore}>Load more threads</BusyLabel>
@@ -618,6 +657,7 @@ function Dot() {
 function NewThread() {
   const router = useRouter();
   const post = usePostDraft(NEW_THREAD_SLOT);
+  const offline = useOffline();
   const hasTitle = Boolean(post.title.trim());
 
   async function createWithPost() {
@@ -654,7 +694,7 @@ function NewThread() {
             <Button
               variant="outline"
               className="h-11 w-full sm:w-auto"
-              disabled={post.busy !== null || !hasTitle}
+              disabled={post.busy !== null || !hasTitle || offline}
               type="button"
               onClick={() => void createEmpty()}
             >

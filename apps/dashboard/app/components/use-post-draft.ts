@@ -6,7 +6,7 @@ import {
   editDraft,
   EMPTY_DRAFT,
   NEW_THREAD_SLOT,
-  removeAllDrafts,
+  removeDrafts,
   removePostedDraft,
   restoreDraft,
   storeDraft,
@@ -30,9 +30,9 @@ function withStorage<T>(action: (storage: Storage) => T): T | undefined {
   }
 }
 
-/** Removes every saved draft, so that none is left for the next person who signs in. */
-export function clearDrafts() {
-  withStorage(removeAllDrafts);
+/** Removes saved drafts, so that none is left for the next person who signs in. */
+export function clearDrafts(exceptUserId?: string) {
+  withStorage((storage) => removeDrafts(storage, exceptUserId));
 }
 
 export type PostDraftState = ReturnType<typeof usePostDraft>;

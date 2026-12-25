@@ -1,5 +1,9 @@
 "use client";
 
+import { isSavedPath } from "@/lib/offline-store";
+import { apiFetch, NoAnswerError } from "./api-fetch";
+import { readSavedCopy, removeSavedCopy, saveCopy } from "./saved-copies";
+
 /**
  * A small in-memory cache for panel GET requests.
  *
@@ -8,6 +12,9 @@
  * never waits on the network twice. Identical requests in flight are shared,
  * and links can warm an entry on hover before the click. The cache lives
  * only in this tab's memory and is cleared on sign-out.
+ *
+ * Beneath it, the board and the text of threads are also saved on the device.
+ * `fetchOrSaved` falls back to that copy when there is no connection.
  */
 
 export class UnauthorizedError extends Error {
@@ -38,6 +45,7 @@ export function readCache<T>(url: string): T | undefined {
 export function writeCache(url: string, data: unknown) {
   entries.delete(url);
   entries.set(url, { data, at: Date.now() });
+  if (isSavedPath(url)) void saveCopy(url, data);
   if (entries.size > MAX_ENTRIES) {
     const oldest = entries.keys().next().value;
     if (oldest !== undefined) entries.delete(oldest);
@@ -57,11 +65,21 @@ export function clearCache() {
 }
 
 async function request<T>(url: string): Promise<T> {
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await apiFetch(url, { cache: "no-store" });
+  if (response.status === 401) {
+    clearCache();
+  } else if (response.status === 403 || response.status === 404) {
+    // The person may no longer see this, so no copy of it stays.
+    entries.delete(url);
+    void removeSavedCopy(url);
+  }
   if (response.status === 401 || response.status === 403) throw new UnauthorizedError(response.status);
-  const data = await response.json().catch(() => ({})) as T & { error?: string };
+  const data = await response.json().catch(() => {
+    // An answer that breaks off must not replace a good copy.
+    if (response.ok) throw new NoAnswerError();
+    return {};
+  }) as T & { error?: string };
   if (!response.ok) throw new ApiError(data.error ?? `HTTP ${response.status}`, response.status);
-  writeCache(url, data);
   return data;
 }
 
@@ -72,7 +90,12 @@ async function request<T>(url: string): Promise<T> {
 export function fetchCached<T>(url: string, signal?: AbortSignal): Promise<T> {
   let pending = inflight.get(url) as Promise<T> | undefined;
   if (!pending) {
-    pending = request<T>(url).finally(() => inflight.delete(url));
+    pending = request<T>(url)
+      .then((data) => {
+        writeCache(url, data);
+        return data;
+      })
+      .finally(() => inflight.delete(url));
     inflight.set(url, pending);
   }
   if (!signal) return pending;
@@ -85,6 +108,29 @@ export function fetchCached<T>(url: string, signal?: AbortSignal): Promise<T> {
     signal.addEventListener("abort", onAbort, { once: true });
     pending.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
   });
+}
+
+/** `savedAt` is set on a copy from before, shown because there is no connection. */
+export type Loaded<T> = { data: T; savedAt?: number };
+
+/** Like `fetchCached`, but without a connection it gives the last copy, from this tab or from the device. */
+export async function fetchOrSaved<T>(url: string, signal?: AbortSignal): Promise<Loaded<T>> {
+  try {
+    return { data: await fetchCached<T>(url, signal) };
+  } catch (err) {
+    if (!(err instanceof NoAnswerError)) throw err;
+    const entry = entries.get(url);
+    if (entry) return { data: entry.data as T, savedAt: entry.at };
+    const copy = await readSavedCopy(url);
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (!copy) throw err;
+    return copy as Loaded<T>;
+  }
+}
+
+/** Fetches something only to save it on the device. What this tab shows stays as it is. */
+export async function fetchToSave(url: string) {
+  await saveCopy(url, await request(url));
 }
 
 /** Warms an entry ahead of navigation, for example when a link is hovered. Errors are ignored. */

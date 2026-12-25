@@ -1,6 +1,7 @@
 "use client";
 
 import { UnauthorizedError } from "./api-cache";
+import { apiFetch } from "./api-fetch";
 
 /** The signed-in person's private state for one thread. */
 export type ReaderState = {
@@ -24,7 +25,7 @@ type ReaderStateChange = {
 const shownThrough = new Map<string, number>();
 
 export async function updateReaderState(threadId: string, change: ReaderStateChange): Promise<ReaderState> {
-  const response = await fetch(`/api/threads/${encodeURIComponent(threadId)}/reader-state`, {
+  const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/reader-state`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(change),
@@ -64,7 +65,7 @@ export function shownPosition(threadId: string) {
 
 /** Marks every thread as read. The listed ones lose their dot at once, also in lists and threads loaded before. */
 export async function markAllThreadsRead(listed: ListedThread[]) {
-  const response = await fetch("/api/me/read-all", { method: "POST" });
+  const response = await apiFetch("/api/me/read-all", { method: "POST" });
   if (response.status === 401) throw new UnauthorizedError(response.status);
   if (!response.ok) {
     const data = await response.json().catch(() => ({})) as { error?: string };

@@ -6,11 +6,7 @@ export const metadata: Metadata = {
   description: "Read-only Agentbox thread details."
 };
 
-type Props = {
-  params: Promise<{ threadId: string }>;
-};
-
-export default async function ThreadPage({ params }: Props) {
-  const { threadId } = await params;
-  return <ThreadView threadId={threadId} />;
+/** The same page for every thread, so that one saved copy can open any of them. The view reads the ID from the address. */
+export default function ThreadPage() {
+  return <ThreadView />;
 }

@@ -9,6 +9,7 @@ import { FieldDescription } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "./busy-label";
+import { useOffline } from "./use-offline";
 import type { PostDraftState } from "./use-post-draft";
 
 function formatBytes(bytes: number) {
@@ -66,8 +67,9 @@ export function PostSubmitButton({ post, label, canSubmit = true }: {
   label: string;
   canSubmit?: boolean;
 }) {
+  const offline = useOffline();
   return (
-    <Button type="submit" disabled={post.busy !== null || !canSubmit || !post.hasContent}>
+    <Button type="submit" disabled={post.busy !== null || !canSubmit || !post.hasContent || offline}>
       <BusyLabel busy={post.busy === "posting"}>
         <SendIcon data-icon="inline-start" />
         {label}
@@ -84,9 +86,16 @@ export function PostFields({ post, placeholder, textRef, textClassName }: {
   textClassName?: string;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const offline = useOffline();
 
   return (
     <>
+      {offline ? (
+        <p className="shrink-0 rounded-xl border bg-secondary/40 px-4 py-2.5 text-[13.5px]/relaxed" role="status" data-offline-note>
+          Posting needs a connection. What you write is saved on this device, so you can post it later.
+        </p>
+      ) : null}
+
       {post.error ? (
         <Alert variant="destructive" className="shrink-0">
           <AlertTitle>{post.error.title}</AlertTitle>
