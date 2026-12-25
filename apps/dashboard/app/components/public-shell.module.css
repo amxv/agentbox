@@ -179,9 +179,19 @@
 .footer > nav a { transition: color 160ms ease; }
 .footer > nav a:hover { color: var(--pub-ink); }
 
+/* A narrow header has no room for both the theme control and an action, so the control moves to the footer. */
+.footerTheme { display: none; }
+@media (max-width: 480px) {
+  .header[data-action] .headerTheme { display: none; }
+  .page:has(.header[data-action]) .footerTheme { display: block; }
+}
+
+@media (max-width: 880px) {
+  .navLinks { display: none; }
+}
+
 @media (max-width: 760px) {
   .headerInner { min-height: 60px; }
-  .navLinks { display: none; }
   .brandLabel { display: none; }
   .footer > p { display: none; }
   .footer > nav { margin-left: 0; flex-basis: 100%; }

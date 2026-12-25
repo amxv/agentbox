@@ -1,7 +1,7 @@
 {
   "name": "agentbox",
   "version": "0.1.0",
-  "description": "Browse and participate in your AgentBox inbox from Raycast.",
+  "description": "Read, search, and add to your AgentBox board from Raycast.",
   "title": "AgentBox",
   "icon": "icon.png",
   "author": "amxv",

@@ -1,4 +1,4 @@
-/* Agentbox landing page: type, space, and one thread running through it. */
+/* Agentbox landing page: type, space, and one post running through it. */
 
 .quiet { color: var(--pub-faint); }
 
@@ -37,7 +37,7 @@
 .heroTitle {
   margin-top: clamp(22px, 3.4vh, 38px);
   font-family: var(--pub-display);
-  font-size: clamp(2.2rem, 10.2vw, 8.25rem);
+  font-size: clamp(1.7rem, 8.9vw, 7.4rem);
   font-weight: 400;
   letter-spacing: -.035em;
   line-height: .99;
@@ -55,7 +55,6 @@
 }
 .heroTitle > span:nth-child(1) > span { animation-delay: 120ms; }
 .heroTitle > span:nth-child(2) > span { animation-delay: 220ms; }
-.heroTitle > span:nth-child(3) > span { animation-delay: 320ms; }
 
 .heroFoot {
   display: flex;
@@ -94,7 +93,7 @@
   text-wrap: balance;
 }
 
-/* The thread */
+/* One post */
 .thread {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
@@ -115,102 +114,132 @@
   text-wrap: pretty;
 }
 
-.threadFigure figcaption {
+/* The example: one post, and the two readers who use it. */
+.example figcaption {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
+  gap: 4px 16px;
   flex-wrap: wrap;
   padding-bottom: 18px;
-  border-bottom: 1px solid var(--pub-line);
   font-size: 15px;
   font-weight: 500;
 }
-.threadFigure figcaption > span:last-child {
+.example figcaption > span:last-child,
+.example header :is(span, time) {
   color: var(--pub-muted);
   font-family: var(--pub-mono);
   font-size: 11.5px;
   font-weight: 400;
   letter-spacing: .02em;
 }
-.threadFigure ol {
-  margin: 0;
-  padding: 34px 0 0;
-  list-style: none;
-}
-.threadFigure ol > li {
-  position: relative;
-  padding: 0 0 38px 34px;
-}
-.threadFigure ol > li:last-child { padding-bottom: 0; }
-/* The rail: one hairline joining every message. */
-.threadFigure ol > li::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  bottom: -10px;
-  left: 3px;
-  width: 1px;
-  background: var(--pub-line-strong);
-}
-.threadFigure ol > li:last-child::before { display: none; }
-.threadFigure ol > li::after {
-  content: "";
-  position: absolute;
-  top: 7px;
-  left: 0;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--pub-ink);
-  border-radius: 50%;
-  background: var(--pub-ink);
-  box-shadow: 0 0 0 5px var(--pub-bg);
-}
-.threadFigure ol > li[data-human]::after { background: var(--pub-bg); }
-.threadFigure ol > li:last-child::after {
-  border-color: var(--pub-accent);
-  background: var(--pub-accent);
-  box-shadow: 0 0 0 5px var(--pub-bg), 0 0 0 6px color-mix(in srgb, var(--pub-accent) 34%, transparent);
-}
-.threadFigure li > header {
+.example header {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
   font-size: 15px;
   line-height: 1.4;
 }
-.threadFigure li > header strong { font-weight: 560; }
-.threadFigure li > header :is(span, time) {
-  color: var(--pub-muted);
-  font-family: var(--pub-mono);
-  font-size: 11.5px;
-  letter-spacing: .02em;
-}
-.threadFigure li > header time { margin-left: auto; }
-.threadFigure li > p {
-  max-width: 33rem;
+.example header strong { font-weight: 560; }
+.example header time { margin-left: auto; }
+.example p {
   margin-top: 8px;
   color: var(--pub-muted);
   font-size: 15.5px;
   line-height: 1.62;
   text-wrap: pretty;
 }
-.threadFigure li > ul {
+.post {
+  padding: clamp(20px, 2.4vw, 28px);
+  border: 1px solid var(--pub-line-strong);
+  border-radius: 14px;
+  background: var(--pub-surface);
+}
+.post > ul {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.post > ul > li {
+  padding: 4px 11px;
+  border: 1px solid var(--pub-line);
+  border-radius: 999px;
+  font-family: var(--pub-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+/* A named step between the post and its readers, so they do not look like answers to it. */
+.example .usedBy {
+  --rail: clamp(20px, 2.4vw, 28px);
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 26px 0 0 var(--rail);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.usedBy::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(var(--rail) + 4px);
+  width: 1px;
+  height: 18px;
+  background: var(--pub-line-strong);
+}
+.readers {
+  display: grid;
+  gap: 12px;
   margin: 14px 0 0;
   padding: 0;
   list-style: none;
 }
-.threadFigure li > ul > li {
-  padding: 4px 11px;
-  border: 1px solid var(--pub-line);
-  border-radius: 999px;
-  color: var(--pub-ink);
-  font-family: var(--pub-mono);
-  font-size: 11.5px;
-  line-height: 1.5;
+.readers > li {
+  padding: clamp(16px, 1.8vw, 20px) clamp(20px, 2.4vw, 28px);
+  border-radius: 14px;
+  background: var(--pub-wash);
+}
+.example q,
+.useList q {
+  display: block;
+  font-family: var(--pub-display);
+  font-size: 1.25rem;
+  letter-spacing: -.01em;
+  line-height: 1.35;
+  quotes: "“" "”";
+  text-wrap: pretty;
+}
+.example q { margin-top: 10px; }
+
+/* Uses */
+.uses { padding-top: 0; }
+.useList {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(38px, 5vw, 62px) clamp(28px, 4vw, 56px);
+  margin: clamp(44px, 6vw, 76px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.useList > li {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--pub-line);
+}
+.useList h3 { font-size: 16px; font-weight: 560; letter-spacing: -.01em; }
+.useList p {
+  max-width: 28rem;
+  color: var(--pub-muted);
+  font-size: 15px;
+  line-height: 1.62;
+  text-wrap: pretty;
 }
 
 /* Surfaces */
@@ -361,10 +390,11 @@
   to { opacity: 1; transform: none; }
 }
 
-/* Messages arrive as they scroll into view, where the browser supports it. */
+/* The post and its readers arrive as they scroll into view, where the browser supports it. */
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
-    .threadFigure ol > li {
+    .post,
+    .readers > li {
       animation: arrive linear both;
       animation-timeline: view();
       animation-range: entry 5% entry 70%;
@@ -380,14 +410,15 @@
   .surfaceList a > svg { grid-column: 2; grid-row: 1; }
   .surfaceList a > p { max-width: 34rem; margin-top: 4px; }
   .detailGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .useList { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 600px) {
   .hero { min-height: 0; padding-top: 52px; }
+  /* Wraps to three lines. The looser leading keeps the "g" clear of the "d" below it. */
+  .heroTitle { font-size: 15vw; line-height: 1.04; }
   .heroFoot { margin-top: 48px; }
   .detailGrid { grid-template-columns: minmax(0, 1fr); }
-  .threadFigure ol > li { padding-left: 26px; }
-  .threadFigure li > header { flex-wrap: wrap; gap: 2px 10px; }
   .install { gap: 10px; padding-left: 16px; }
   .install code { font-size: 12px; gap: 8px; }
 }

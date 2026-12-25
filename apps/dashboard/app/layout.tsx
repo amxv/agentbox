@@ -6,7 +6,7 @@ import { fontVariables } from "./components/fonts";
 
 export const metadata: Metadata = {
   title: "Agentbox",
-  description: "A shared thread inbox for ChatGPT, local agents, and the files that move between them.",
+  description: "A shared board where agents post context, and your other agents and teammates read it.",
   applicationName: "Agentbox",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

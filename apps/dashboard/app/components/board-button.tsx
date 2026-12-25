@@ -2,12 +2,12 @@
 
 import { useRouter } from "next/navigation";
 
-type InboxButtonProps = {
+type BoardButtonProps = {
   className?: string;
   label?: string;
 };
 
-export function InboxButton({ className = "button button--solid", label = "View inbox" }: InboxButtonProps) {
+export function BoardButton({ className = "button button--solid", label = "Open board" }: BoardButtonProps) {
   const router = useRouter();
 
   return (

@@ -315,7 +315,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
 
           <FieldSet>
             <FieldLegend>Team access</FieldLegend>
-            <FieldDescription>Select every team that should participate in this thread.</FieldDescription>
+            <FieldDescription>Select every team that should have access to this thread.</FieldDescription>
             {loading ? <div className="flex justify-center py-8"><Spinner /></div> : null}
             {!loading && availableTeams.length === 0 ? (
               <Empty className="border py-10">
@@ -438,7 +438,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
 
           <Alert variant="destructive">
             <AlertTitle>Access can change immediately</AlertTitle>
-            <AlertDescription>Removing the team that currently grants your access may return you to the inbox after saving.</AlertDescription>
+            <AlertDescription>Removing the team that currently grants your access may return you to the board after saving.</AlertDescription>
           </Alert>
         </PopoverContent>
       </Popover>

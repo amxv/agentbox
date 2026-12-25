@@ -642,7 +642,7 @@ function NewThread() {
               id="new-thread-title"
               value={post.title}
               onChange={(event) => post.setTitle(event.target.value)}
-              placeholder="A precise title for the handoff"
+              placeholder="A precise title for the thread"
               className="h-11 min-w-0 text-[15px]"
               type="text"
               readOnly={post.threadCreated || post.busy !== null}

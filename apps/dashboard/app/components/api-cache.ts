@@ -4,7 +4,7 @@
  * A small in-memory cache for panel GET requests.
  *
  * Views render the last known response at once (stale-while-revalidate) and
- * refresh it in the background, so moving between the inbox and a thread
+ * refresh it in the background, so moving between the board and a thread
  * never waits on the network twice. Identical requests in flight are shared,
  * and links can warm an entry on hover before the click. The cache lives
  * only in this tab's memory and is cleared on sign-out.

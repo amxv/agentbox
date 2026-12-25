@@ -210,7 +210,7 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
           <ShieldAlertIcon />
           <AlertTitle>Read-only owner inspection</AlertTitle>
           <AlertDescription>
-            This thread may be private to another user. Reply, upload, and visibility controls are intentionally unavailable here.
+            This thread may be private to another user. Posting, upload, and visibility controls are intentionally unavailable here.
           </AlertDescription>
         </Alert>
 
