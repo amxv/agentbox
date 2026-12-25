@@ -73,7 +73,7 @@ export default function ManageVisibility({ onChanged, onSelfRevoked, threadId, t
         icon: Icon.Warning,
         title: "Remove your access to this thread?",
         message:
-          "The selected teams no longer include any team that grants your user access. Public status does not keep the thread in your authenticated inbox. After saving, this Raycast credential will no longer be able to open or post to the thread.",
+          "The selected teams no longer include any team that grants your user access. Public status does not keep the thread on your board. After saving, this Raycast credential will no longer be able to open or post to the thread.",
         primaryAction: { title: "Save and Remove My Access", style: Alert.ActionStyle.Destructive },
       });
       if (!confirmed) return;
@@ -211,7 +211,7 @@ export default function ManageVisibility({ onChanged, onSelfRevoked, threadId, t
         title="Shared Teams"
         value={selectedTeamIDs}
         onChange={setSelectedTeamIDs}
-        info="Everyone in a selected team has full participation rights."
+        info="Everyone in a selected team can read, post, and manage sharing."
       >
         {teams.map((team) => (
           <Form.TagPicker.Item key={team.id} value={team.id} title={team.name} />
@@ -237,7 +237,7 @@ export default function ManageVisibility({ onChanged, onSelfRevoked, threadId, t
       {selfRevoking && (
         <Form.Description
           title="Access Warning"
-          text="Saving this team selection removes your user's final authenticated access path. Public status does not preserve inbox access."
+          text="Saving this team selection removes your user's final authenticated access path. Public status does not keep the thread on your board."
         />
       )}
     </Form>

@@ -36,7 +36,7 @@ export function PublicHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className={styles.header}>
+    <header className={styles.header} data-action={action ? "" : undefined}>
       <div className={cn(styles.container, styles.headerInner)}>
         <Link className={styles.brand} href="/" aria-label="Agentbox home">
           <AgentboxLogo className={styles.mark} />
@@ -45,7 +45,7 @@ export function PublicHeader({
         {label ? <span className={styles.brandLabel}>{label}</span> : null}
         <nav className={styles.nav} aria-label="Primary navigation">
           {children ? <div className={styles.navLinks}>{children}</div> : null}
-          <ThemeSwitcher compact />
+          <div className={styles.headerTheme}><ThemeSwitcher compact /></div>
           {action}
         </nav>
       </div>
@@ -62,6 +62,7 @@ export function PublicFooter({ children, note }: { children?: ReactNode; note?: 
       </Link>
       {note ? <p>{note}</p> : null}
       {children ? <nav aria-label="Footer navigation">{children}</nav> : null}
+      <div className={styles.footerTheme}><ThemeSwitcher compact /></div>
     </footer>
   );
 }

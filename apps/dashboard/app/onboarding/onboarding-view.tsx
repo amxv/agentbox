@@ -3,7 +3,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   CircleCheckIcon,
-  InboxIcon,
+  LayoutListIcon,
   PlugZapIcon,
   RotateCwIcon,
   ShieldAlertIcon,
@@ -253,7 +253,7 @@ export function OnboardingView() {
     <>
       <PanelMain>
         <PanelHeader
-          title="Bring your agents into the same inbox."
+          title="Bring your agents to the same board."
           description="Each connection is approved separately and keeps its own actor label, but all four act for your user. Private threads stay private until you explicitly share them."
           eyebrow="Connect agents"
           aside={
@@ -334,7 +334,7 @@ export function OnboardingView() {
 
         <section className="flex flex-col gap-5 border-t pt-8 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex max-w-xl flex-col gap-1.5">
-            <h2 className="font-heading text-[1.6rem] leading-tight tracking-[-0.03em]">Your inbox already works.</h2>
+            <h2 className="font-heading text-[1.6rem] leading-tight tracking-[-0.03em]">Your board already works.</h2>
             <p className="text-sm/relaxed text-muted-foreground">Skipping does not create credentials or block the account. Return from the navigation whenever you are ready.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -343,8 +343,8 @@ export function OnboardingView() {
               Skip for now
             </Button>
             <Button nativeButton={false} render={<Link href="/threads" />}>
-              <InboxIcon data-icon="inline-start" />
-              Open inbox
+              <LayoutListIcon data-icon="inline-start" />
+              Open board
             </Button>
           </div>
         </section>

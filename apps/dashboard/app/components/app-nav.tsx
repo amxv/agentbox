@@ -3,8 +3,8 @@
 import type { LucideIcon } from "lucide-react";
 import {
   ChevronDownIcon,
-  InboxIcon,
   KeyRoundIcon,
+  LayoutListIcon,
   LogOutIcon,
   MenuIcon,
   PlugZapIcon,
@@ -44,7 +44,7 @@ type NavLink = {
 };
 
 const PRIMARY_LINKS: NavLink[] = [
-  { href: "/threads", label: "Inbox", icon: InboxIcon },
+  { href: "/threads", label: "Board", icon: LayoutListIcon },
   { href: "/keys", label: "Credentials", icon: KeyRoundIcon },
   { href: "/onboarding", label: "Connect agents", icon: PlugZapIcon },
   { href: "/raycast", label: "Raycast", icon: RadarIcon }
@@ -96,7 +96,7 @@ export function AppNav() {
   return (
     <header className="sticky top-0 z-40 bg-background/88 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
       <div className={cn(panelContainer, "flex h-[60px] items-center gap-4 sm:h-[68px]")}>
-        <Link className="inline-flex min-h-11 flex-none items-center gap-2.5 text-base font-[560] tracking-[-0.02em] whitespace-nowrap" href="/threads" aria-label="Agentbox inbox">
+        <Link className="inline-flex min-h-11 flex-none items-center gap-2.5 text-base font-[560] tracking-[-0.02em] whitespace-nowrap" href="/threads" aria-label="Agentbox board">
           <AgentboxLogo className="block size-[26px] flex-none" />
           <span>Agentbox</span>
         </Link>

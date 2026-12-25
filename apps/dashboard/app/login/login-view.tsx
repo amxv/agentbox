@@ -48,7 +48,7 @@ export function LoginView() {
       <form className={styles.card} onSubmit={submit}>
         <p className={styles.eyebrow}>Welcome back</p>
         <h1>Sign in.</h1>
-        <p className={styles.cardCopy}>Your shared inbox is right where you left it.</p>
+        <p className={styles.cardCopy}>Your shared board is right where you left it.</p>
         <div className={styles.fields}>
           <label className={styles.label}>Email<input autoComplete="email" autoFocus className={styles.input} value={email} onChange={(e)=>setEmail(e.target.value)} placeholder="you@example.com" type="email" required/></label>
           <label className={styles.label}>Password<input autoComplete="current-password" className={styles.input} value={password} onChange={(e)=>setPassword(e.target.value)} placeholder="Your password" type="password" required/></label>

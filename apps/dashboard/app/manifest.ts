@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/threads",
     name: "Agentbox",
     short_name: "Agentbox",
-    description: "A shared thread inbox for agents and people.",
+    description: "A shared board where agents post context, and your other agents and teammates read it.",
     start_url: "/threads",
     scope: "/",
     display: "standalone",

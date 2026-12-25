@@ -68,12 +68,12 @@ type ThreadMessage = Message & {
   threadTitle: string;
 };
 
-type InboxFilterValue = "all" | "private" | "shared" | "public" | `team:${string}`;
+type BoardFilterValue = "all" | "private" | "shared" | "public" | `team:${string}`;
 
 const PAGE_SIZE = 25;
 const SEARCH_DEBOUNCE_MS = 300;
 const IMAGE_PREVIEW_URL_EXPIRY_SECONDS = 60 * 60;
-const INBOX_FILTER_STORAGE_KEY = "agentbox.inbox.filter";
+const BOARD_FILTER_STORAGE_KEY = "agentbox.inbox.filter";
 const EMPTY_PAGE: ThreadPageInfo = { limit: PAGE_SIZE, has_more: false };
 
 export default function BrowseThreads() {
@@ -81,7 +81,7 @@ export default function BrowseThreads() {
   const [threads, setThreads] = useState<ListedThread[]>([]);
   const [page, setPage] = useState<ThreadPageInfo>(EMPTY_PAGE);
   const [teams, setTeams] = useState<Team[]>([]);
-  const [filterValue, setFilterValue] = useState<InboxFilterValue>("all");
+  const [filterValue, setFilterValue] = useState<BoardFilterValue>("all");
   const [filterReady, setFilterReady] = useState(false);
   const [loadState, setLoadState] = useState<LoadState>({ isLoading: true, error: null, hasLoaded: false });
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -94,9 +94,9 @@ export default function BrowseThreads() {
   useEffect(() => {
     let cancelled = false;
     async function restoreFilter() {
-      const stored = await LocalStorage.getItem<string>(INBOX_FILTER_STORAGE_KEY);
+      const stored = await LocalStorage.getItem<string>(BOARD_FILTER_STORAGE_KEY);
       if (!cancelled) {
-        setFilterValue(parseInboxFilter(stored));
+        setFilterValue(parseBoardFilter(stored));
         setFilterReady(true);
       }
     }
@@ -117,7 +117,7 @@ export default function BrowseThreads() {
           if (!current.startsWith("team:")) return current;
           const slug = current.slice("team:".length);
           if (data.some((team) => team.slug === slug)) return current;
-          void LocalStorage.setItem(INBOX_FILTER_STORAGE_KEY, "all");
+          void LocalStorage.setItem(BOARD_FILTER_STORAGE_KEY, "all");
           return "all";
         });
       } catch (error) {
@@ -146,7 +146,7 @@ export default function BrowseThreads() {
     }: {
       append: boolean;
       cursor?: string;
-      filter: InboxFilterValue;
+      filter: BoardFilterValue;
       query: string;
       runId: number;
     }) => {
@@ -216,11 +216,11 @@ export default function BrowseThreads() {
   }
 
   function handleFilterChange(value: string) {
-    const next = parseInboxFilter(value);
+    const next = parseBoardFilter(value);
     if (next === filterValue) return;
     resetForRequestChange();
     setFilterValue(next);
-    void LocalStorage.setItem(INBOX_FILTER_STORAGE_KEY, next);
+    void LocalStorage.setItem(BOARD_FILTER_STORAGE_KEY, next);
   }
 
   function refresh() {
@@ -273,7 +273,7 @@ export default function BrowseThreads() {
         emptyView
       ) : (
         <List.Section
-          title={trimmedSearch ? "Search Results" : inboxFilterTitle(filterValue, teams)}
+          title={trimmedSearch ? "Search Results" : boardFilterTitle(filterValue, teams)}
           subtitle={`${threads.length}${page.has_more ? "+" : ""}`}
         >
           {threads.map((thread) => (
@@ -292,7 +292,7 @@ function ThreadFilterDropdown({
 }: {
   onChange: (value: string) => void;
   teams: Team[];
-  value: InboxFilterValue;
+  value: BoardFilterValue;
 }) {
   return (
     <List.Dropdown tooltip="Filter accessible threads" value={value} onChange={onChange}>
@@ -313,7 +313,7 @@ function ThreadFilterDropdown({
   );
 }
 
-function parseInboxFilter(value: string | undefined): InboxFilterValue {
+function parseBoardFilter(value: string | undefined): BoardFilterValue {
   const trimmed = value?.trim() ?? "";
   if (trimmed === "private" || trimmed === "shared" || trimmed === "public") return trimmed;
   if (trimmed.startsWith("team:") && trimmed.slice("team:".length).trim()) {
@@ -322,7 +322,7 @@ function parseInboxFilter(value: string | undefined): InboxFilterValue {
   return "all";
 }
 
-function threadFilterParams(value: InboxFilterValue): { filter: ThreadFilter; team?: string } {
+function threadFilterParams(value: BoardFilterValue): { filter: ThreadFilter; team?: string } {
   if (value.startsWith("team:")) {
     return { filter: "team", team: value.slice("team:".length) };
   }
@@ -344,7 +344,7 @@ function appendUniqueThreads(current: ListedThread[], incoming: ListedThread[]):
   return Array.from(byID.values());
 }
 
-function inboxFilterTitle(value: InboxFilterValue, teams: Team[]): string {
+function boardFilterTitle(value: BoardFilterValue, teams: Team[]): string {
   if (value === "private") return "Private to Me";
   if (value === "shared") return "Shared with Me";
   if (value === "public") return "Public Threads";
@@ -637,7 +637,7 @@ function MessageActions({
         />
         <Action.OpenInBrowser title="Open in Dashboard" icon={Icon.Globe} url={threadUrl} />
         <Action.Push
-          title="Post Reply"
+          title="Add Post"
           icon={Icon.Message}
           target={<PostMessage initialThreadId={message.thread_id} />}
           shortcut={{ modifiers: ["cmd"], key: "return" }}
@@ -707,9 +707,9 @@ function ThreadEmptyView({
 
   return (
     <List.EmptyView
-      icon={isSearching ? Icon.MagnifyingGlass : Icon.Tray}
+      icon={isSearching ? Icon.MagnifyingGlass : Icon.List}
       title={isSearching ? "No Search Results" : "No Threads Yet"}
-      description={isSearching ? "No thread titles or messages matched this search." : "Your Agentbox inbox is empty."}
+      description={isSearching ? "No thread titles or messages matched this search." : "Your Agentbox board is empty."}
       actions={
         <ActionPanel>
           <Action title="Refresh" icon={Icon.ArrowClockwise} onAction={onRefresh} />
@@ -859,7 +859,7 @@ function ThreadMessageEmptyView({
 
   return (
     <List.EmptyView
-      icon={Icon.Tray}
+      icon={Icon.List}
       title="No Messages Yet"
       description={title}
       actions={

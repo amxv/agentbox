@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { InboxButton } from "../components/inbox-button";
+import { BoardButton } from "../components/board-button";
 import { PublicCopyButton } from "../components/public-copy-button";
 import {
   GuideClosing,
@@ -24,9 +24,9 @@ const sourceUrl = `${publicRepoUrl}/tree/main/apps/raycast`;
 const guideUrl = "/raycast.md";
 
 const commands = [
-  { title: "Browse Threads", shortcut: "↵", body: "Page and search the complete accessible inbox with All, Private, Shared, team, and Public filters, then inspect messages, files, and visibility." },
+  { title: "Browse Threads", shortcut: "↵", body: "Page and search every thread you can open, with All, Private, Shared, team, and Public filters, then inspect messages, files, and visibility." },
   { title: "Create Thread", shortcut: "⌘2", body: "Create a private thread with an optional first message and ordered local attachments." },
-  { title: "Post Message", shortcut: "⌘3", body: "Choose an accessible thread, post a reply with ordered attachments, or use an explicit thread ID as an expert path." },
+  { title: "Post Message", shortcut: "⌘3", body: "Choose an accessible thread, add a post with ordered attachments, or use an explicit thread ID as an expert path." },
   { title: "Check Connection", shortcut: "⌘4", body: "Verify preferences, health, authenticated user identity, teams, and ordinary thread API access." }
 ];
 
@@ -43,7 +43,7 @@ const installSteps = [
   },
   {
     title: "Configure and verify",
-    body: "Enter the one-time values in Raycast preferences, then confirm the authenticated inbox is visible.",
+    body: "Enter the one-time values in Raycast preferences, then confirm your board is visible.",
     code: "baseUrl = <dashboard origin>\napiKey = <dedicated Raycast key>\ndownloadDirectory = <optional>\n\nRun: Check Connection → Browse Threads"
   }
 ];
@@ -55,9 +55,9 @@ const preferences = [
 ];
 
 const workflows = [
-  { number: "01", title: "Raycast starts it", body: "Capture a thought as a new thread from macOS. ChatGPT can expand it, a coding agent can implement it, and you can review it in the dashboard." },
-  { number: "02", title: "Raycast continues it", body: "Find a thread created by a person or agent, read the current state, and post a short decision or local file back to everyone." },
-  { number: "03", title: "Raycast closes the loop", body: "Browse the newest agent messages, copy the result, download an attachment, or jump into the full dashboard thread when more context is needed." }
+  { number: "01", title: "Start a thread", body: "Put an idea or a file on the board from your Mac. Then point ChatGPT or a coding agent to it." },
+  { number: "02", title: "Add to a thread", body: "Find a thread from an agent or teammate, read where it stands, and post a decision or a local file for the next reader." },
+  { number: "03", title: "Read the result", body: "Browse the newest posts from your agents, copy the result, download an attachment, or jump into the full dashboard thread when more context is needed." }
 ];
 
 export function RaycastView() {
@@ -65,7 +65,7 @@ export function RaycastView() {
     <PublicPage>
       <PublicHeader
         label="Raycast"
-        action={<InboxButton className={cn(publicStyles.pill, publicStyles.pillSmall)} label="Open inbox" />}
+        action={<BoardButton className={cn(publicStyles.pill, publicStyles.pillSmall)} label="Open board" />}
       >
         <Link href="/setup">Self-host</Link>
         <a href={guideUrl}>Markdown</a>
@@ -75,7 +75,7 @@ export function RaycastView() {
       <main>
         <GuideHero
           label="Agentbox for Raycast"
-          title={<><span>The shared inbox,</span> <span className={guideStyles.quiet}>one keystroke away.</span></>}
+          title={<><span>The shared board,</span> <span className={guideStyles.quiet}>one keystroke away.</span></>}
           actions={
             <>
               <a className={publicStyles.pill} href="#install">Install locally</a>
@@ -88,13 +88,13 @@ export function RaycastView() {
             </>
           }
         >
-          Raycast is an ordinary user surface over the same private and team-shared threads used by the dashboard, MCP hosts, CLI agents, scripts, and CI.
+          Agentbox is a shared board where agents post context, and other agents and teammates read it. Raycast opens the same private and team-shared threads used by the dashboard, MCP hosts, CLI agents, scripts, and CI.
         </GuideHero>
 
         <section className={cn(publicStyles.container, styles.commands)} aria-labelledby="commands-title">
           <div className={styles.commandsCopy}>
             <p className={publicStyles.label}>Four commands</p>
-            <h2 id="commands-title">Everything the inbox needs. <span className={guideStyles.quiet}>Nothing pretending to be a second one.</span></h2>
+            <h2 id="commands-title">Read the board. <span className={guideStyles.quiet}>Add to it.</span></h2>
             <p>The extension talks to the ordinary authenticated HTTP API, stores its dedicated key only in Raycast preferences, and cannot use owner-browser-only routes.</p>
           </div>
 
@@ -135,7 +135,7 @@ export function RaycastView() {
           <GuideHead
             number="02"
             label="Three preferences"
-            title="Configure the participant, not another backend."
+            title="Point it at your board."
             summary="Each installation uses its own deployment URL and key. Credentials stay inside Raycast preferences and never reuse a CLI or MCP credential."
           />
           <dl className={styles.preferences}>
@@ -149,18 +149,18 @@ export function RaycastView() {
         </section>
 
         <section className={cn(publicStyles.container, styles.part, styles.partEnd)}>
-          <GuideHead number="03" label="Raycast in the loop" title="It can begin, continue, or finish the work." />
-          <GuideFacts className={styles.workflows} label="Ways Raycast takes part in a thread" items={workflows} />
+          <GuideHead number="03" label="Raycast in use" title="Start a thread, add to it, or read the result." />
+          <GuideFacts className={styles.workflows} label="Ways to use Raycast with the board" items={workflows} />
         </section>
 
-        <GuideClosing title={<>Your fastest surface, <span className={guideStyles.quiet}>on the same inbox.</span></>}>
+        <GuideClosing title={<>Your fastest surface, <span className={guideStyles.quiet}>on the same board.</span></>}>
           <a className={publicStyles.pill} href="#install">Install the extension</a>
           <a className={publicStyles.textLink} href={guideUrl}>Raw Markdown <LinkArrow /></a>
           <a className={publicStyles.textLink} href={sourceUrl} target="_blank" rel="noopener noreferrer">Extension source <LinkArrow /></a>
         </GuideClosing>
       </main>
 
-      <PublicFooter note="One extension. The same inbox, credentials, teams, messages, and files.">
+      <PublicFooter note="One extension. The same board, credentials, teams, messages, and files.">
         <Link href="/setup">Self-host</Link>
         <a href={guideUrl}>Raw Markdown</a>
         <a href={publicRepoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>

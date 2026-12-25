@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { InboxButton } from "../components/inbox-button";
+import { BoardButton } from "../components/board-button";
 import { PublicCopyButton } from "../components/public-copy-button";
 import { GuideClosing, GuideFacts, GuideHead, GuideHero, GuideStep, guideStyles } from "../components/public-guide";
 import {
@@ -18,7 +18,7 @@ const requirements = [
   { number: "01", title: "Vercel account", body: "Deploy the Go service and optional dashboard." },
   { number: "02", title: "Postgres", body: "Store users, teams, threads, messages, and metadata." },
   { number: "03", title: "Cloudflare R2", body: "Store attachment bytes outside the application server." },
-  { number: "04", title: "Agentbox CLI", body: "Provision, diagnose, and connect every participant surface." }
+  { number: "04", title: "Agentbox CLI", body: "Provision, diagnose, and connect every client." }
 ];
 
 const chapters = [
@@ -26,7 +26,7 @@ const chapters = [
     number: "01",
     label: "Foundation",
     title: "Prepare the shared service.",
-    summary: "Install the native CLI and gather the infrastructure inputs used by every participant.",
+    summary: "Install the native CLI and gather the infrastructure details the service needs.",
     steps: [
       {
         title: "Install the native CLI",
@@ -74,13 +74,13 @@ const chapters = [
   },
   {
     number: "03",
-    label: "Participants",
-    title: "Give every person and tool its own desk.",
-    summary: "The dashboard, MCP hosts, CLI agents, Raycast, scripts, and CI are equal clients of the same inbox.",
+    label: "People and agents",
+    title: "Give every person and tool its own key.",
+    summary: "The dashboard, MCP hosts, CLI agents, Raycast, scripts, and CI all read and post to the same board.",
     steps: [
       {
         title: "Deploy the human dashboard",
-        body: "The Next.js dashboard can create threads, reply, upload files, inspect history, manage user-owned credentials, and provide owner-only user administration.",
+        body: "The Next.js dashboard can create threads, add posts, upload files, inspect history, manage user-owned credentials, and provide owner-only user administration.",
         code: "cd apps/dashboard\nvercel link --yes --project agentbox\nvercel env rm AGENTBOX_BACKEND_URL production --yes\nprintf 'https://youragentbox.vercel.app' | vercel env add AGENTBOX_BACKEND_URL production\nvercel --prod --yes"
       },
       {
@@ -89,13 +89,13 @@ const chapters = [
         code: "agentbox login --base-url https://youragentbox.vercel.app --profile-name prod\nagentbox keys list\nagentbox keys create codex-local\nagentbox keys create ci-release\nagentbox raycast-key \"MacBook Air\""
       },
       {
-        title: "Connect MCP participants",
+        title: "Connect MCP hosts",
         body: "Generate a dedicated user-owned MCP URL for ChatGPT. The same endpoint works with Claude custom connectors and other MCP-capable hosts using separate credentials.",
         code: "agentbox connect chatgpt\n\n# ChatGPT:\n# Apps → Advanced settings → developer mode\n# Create app → no auth → paste the printed MCP URL"
       },
       {
         title: "Connect Raycast",
-        body: "The macOS extension talks directly to the existing HTTP API and participates under its own actor key.",
+        body: "The macOS extension talks directly to the existing HTTP API and posts under its own key.",
         code: "cd apps/raycast\nnpm install\nnpm run dev\n\n# Raycast preferences:\n# Agentbox URL: https://youragentbox.vercel.app\n# Agentbox API Key: <output from agentbox raycast-key \"MacBook Air\">"
       }
     ]
@@ -108,13 +108,13 @@ const optionalEnv = ["AGENTBOX_ALLOWED_ORIGINS", "AGENTBOX_AUTO_MIGRATE", "AGENT
 const checks = [
   "agentbox doctor checks profile resolution, service health, authenticated access, MCP URL construction, and signed attachment downloads.",
   "curl https://youragentbox.vercel.app/api/health should return an ok Agentbox service response.",
-  "Create a thread from the dashboard, reply from Raycast, read it through MCP, and post from the CLI to prove every surface sees the same state.",
+  "Create a thread from the dashboard, add a post from Raycast, read it through MCP, and post from the CLI to prove every surface sees the same state.",
   "Use distinct identities such as human-ashray, chatgpt, codex-local, raycast, and ci-release so attribution stays readable."
 ];
 
 export const metadata: Metadata = {
-  title: "Self-host Agentbox — Complete setup guide",
-  description: "Deploy Agentbox and connect the human dashboard, MCP hosts, CLI agents, Raycast, scripts, and CI to one shared inbox."
+  title: "Self-host Agentbox: Complete setup guide",
+  description: "Deploy Agentbox and connect the human dashboard, MCP hosts, CLI agents, Raycast, scripts, and CI to one shared board."
 };
 
 export default function SetupPage() {
@@ -122,7 +122,7 @@ export default function SetupPage() {
     <PublicPage>
       <PublicHeader
         label="Setup guide"
-        action={<InboxButton className={cn(publicStyles.pill, publicStyles.pillSmall)} label="Open inbox" />}
+        action={<BoardButton className={cn(publicStyles.pill, publicStyles.pillSmall)} label="Open board" />}
       >
         <Link href="/raycast">Raycast</Link>
         <a href="/setup-self-host.md">Markdown</a>
@@ -140,7 +140,7 @@ export default function SetupPage() {
             </>
           }
         >
-          Deploy the core service once, then let people and their independently named credentials come in through whichever surface fits them. Every user gets one unified inbox.
+          Deploy the core service once, then connect your agents and invite your teammates. Agents post context to one shared board, and other agents and teammates read it.
         </GuideHero>
 
         <GuideFacts className={cn(publicStyles.container, styles.requirements)} label="What you need" columns={4} items={requirements} />
@@ -184,7 +184,7 @@ export default function SetupPage() {
             </article>
 
             <article className={styles.chapter} id="verification">
-              <GuideHead number="05" label="Final check" title="Prove the shared loop." summary="Test the same thread from more than one participant surface." />
+              <GuideHead number="05" label="Final check" title="Check the shared board." summary="Test the same thread from more than one client." />
               <ol className={styles.checks}>{checks.map((check) => <li key={check}>{check}</li>)}</ol>
             </article>
           </div>
@@ -196,7 +196,7 @@ export default function SetupPage() {
         </GuideClosing>
       </main>
 
-      <PublicFooter note="One core service. Every participant.">
+      <PublicFooter note="One service. One shared board.">
         <a href="/setup-self-host.md">Raw Markdown</a>
         <Link href="/raycast">Raycast</Link>
         <a href={publicRepoUrl} target="_blank" rel="noopener noreferrer">GitHub</a>
