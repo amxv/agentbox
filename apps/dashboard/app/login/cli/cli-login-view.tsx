@@ -19,7 +19,6 @@ export function CLILoginView() {
   return (
     <AuthShell nav={<Link href="/">Home</Link>}>
       <section className={styles.card} aria-live="polite">
-        <p className={styles.eyebrow}><span className={styles.status} data-failed={error ? "" : undefined} aria-hidden="true" />CLI authorization</p>
         <h1>{status || <Spinner className="size-9" aria-label="Authorizing CLI access" />}</h1>
         <p className={styles.cardCopy}>You will return to the waiting <code>agentbox login</code> command automatically.</p>
         {error && <div className={styles.error} role="alert"><strong>Authorization failed.</strong><span>{error}</span></div>}

@@ -145,15 +145,9 @@
 :is(a, button):hover > .arrow { transform: translate(2px, -2px); }
 
 .label {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
   color: var(--pub-muted);
-  font-family: var(--pub-mono);
-  font-size: 11.5px;
-  letter-spacing: .04em;
+  font-size: 14px;
   line-height: 1.4;
-  text-transform: uppercase;
 }
 
 /* Footer */

@@ -51,9 +51,8 @@ export function OwnerSetupView() {
   return (
     <AuthShell nav={<Link href="/setup">Self-host</Link>} footer={<><Link href="/login">Sign in</Link><Link href="/setup">Setup guide</Link></>}>
       <form className={styles.card} onSubmit={submit}>
-        <p className={styles.eyebrow}>Deployment owner</p>
         <h1>Set up your account.</h1>
-        <p className={styles.cardCopy}>For recovery, use the same owner email as before.</p>
+        <p className={styles.cardCopy}>This account will own the deployment. For recovery, use the same owner email as before.</p>
         <div className={styles.fields}>
           <label className={styles.label}>Setup token<input autoComplete="off" autoFocus={!token} className={styles.input} value={token} onChange={(event)=>setToken(event.target.value)} placeholder="agos_…" type="password"/></label>
           <label className={styles.label}>Owner email<input autoComplete="email" autoFocus={Boolean(token)} className={styles.input} value={email} onChange={(event)=>setEmail(event.target.value)} placeholder="owner@example.com" type="email"/></label>

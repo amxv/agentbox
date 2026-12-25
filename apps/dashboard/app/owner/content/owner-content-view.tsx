@@ -183,7 +183,6 @@ export function OwnerContentView() {
   return (
       <PanelMain>
         <PanelHeader
-          eyebrow="All content · Owner view, read only"
           title="Inspect every thread without changing it."
           description="Search private and shared content, filter by owner or team, and review preserved attribution and attachment tombstones."
           aside={
@@ -263,7 +262,7 @@ export function OwnerContentView() {
 
         {selectedUser || selectedTeam || submittedQuery ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Showing</span>
+            <span className="text-[13px] text-muted-foreground">Showing</span>
             {submittedQuery ? <Badge variant="secondary">“{submittedQuery}”</Badge> : null}
             {selectedUser ? <Badge variant="outline">{selectedUser.display_name}</Badge> : null}
             {selectedTeam ? <Badge variant="outline">{selectedTeam.name}</Badge> : null}

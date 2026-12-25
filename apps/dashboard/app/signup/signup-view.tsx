@@ -81,7 +81,6 @@ export function SignupView() {
   return (
     <AuthShell nav={<Link href="/login">Sign in</Link>}>
       <form className={styles.card} onSubmit={submit}>
-        <p className={styles.eyebrow}>Invitation only</p>
         <h1>{invitationState === "invalid" ? "Invalid invitation." : "Create an account."}</h1>
         <p className={styles.cardCopy} aria-live="polite">
           {invitationState === "checking" && <Spinner aria-label="Verifying invitation" />}

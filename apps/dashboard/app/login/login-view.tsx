@@ -46,7 +46,6 @@ export function LoginView() {
   return (
     <AuthShell nav={<Link href="/">Home</Link>}>
       <form className={styles.card} onSubmit={submit}>
-        <p className={styles.eyebrow}>Welcome back</p>
         <h1>Sign in.</h1>
         <p className={styles.cardCopy}>Your shared board is right where you left it.</p>
         <div className={styles.fields}>

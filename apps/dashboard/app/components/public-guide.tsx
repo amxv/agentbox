@@ -11,14 +11,12 @@ export const guideStyles = {
   actions: styles.actions
 };
 
-/** Opening of a public guide: label, large title, then a summary beside its actions. */
+/** Opening of a public guide: a large title, then a summary beside its actions. */
 export function GuideHero({
-  label,
   title,
   children,
   actions
 }: {
-  label: string;
   /** Wrap each intended line in a span; `guideStyles.quiet` mutes one. */
   title: ReactNode;
   /** The summary paragraph. */
@@ -27,7 +25,6 @@ export function GuideHero({
 }) {
   return (
     <section className={cn(publicStyles.container, styles.hero)}>
-      <p className={publicStyles.label}>{label}</p>
       <h1>{title}</h1>
       <div className={styles.heroFoot}>
         <p>{children}</p>
@@ -66,21 +63,16 @@ export function GuideFacts({
   );
 }
 
-/** Heading for a numbered part of a public guide. */
+/** Heading for a part of a public guide. */
 export function GuideHead({
-  number,
-  label,
   title,
   summary
 }: {
-  number?: string;
-  label: string;
   title: string;
   summary?: string;
 }) {
   return (
     <header className={styles.head}>
-      <p className={publicStyles.label}>{number ? <span>{number}</span> : null}{label}</p>
       <h2>{title}</h2>
       {summary ? <p>{summary}</p> : null}
     </header>

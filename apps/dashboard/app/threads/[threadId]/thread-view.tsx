@@ -47,7 +47,7 @@ import { markThreadShown, shownPosition, updateReaderState, type ReaderState } f
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
 import { usePanelSession } from "../../components/panel-session";
-import { MonoValue, PanelEyebrow, PanelMain } from "../../components/panel-shell";
+import { MonoValue, PanelMain } from "../../components/panel-shell";
 
 const THREAD_POLL_INTERVAL_MS = 60_000;
 
@@ -620,15 +620,15 @@ export function ThreadView({ threadId }: { threadId: string }) {
       <PanelMain className="gap-6 pb-10 sm:gap-8 sm:pb-14">
         <header className="panel-enter flex min-w-0 flex-col gap-4 border-b pb-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
           <div className="flex min-w-0 flex-col gap-2.5">
-            <PanelEyebrow>
-              {thread
-                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}`
-                : "Thread"}
-            </PanelEyebrow>
             <h1 className="max-w-5xl font-heading text-[1.75rem] leading-[1.1] font-normal tracking-[-0.03em] text-balance break-words sm:text-[2.1rem]">
               {thread?.title ?? (loading ? "\u00a0" : "Thread")}
             </h1>
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
+              {thread
+                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}`
+                : "\u00a0"}
+            </p>
+            <div className="-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
               {thread ? (
                 <span>{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
               ) : null}
@@ -730,9 +730,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
                     ]
                   )}
                 >
-                  <div className="flex min-w-0 items-center gap-x-2">
+                  <div className="-mr-2 flex min-w-0 items-center touch:-mr-3">
                     <CollapsibleTrigger
-                      render={<button type="button" className="group/trigger -ml-2 flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1.5 pr-2 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-initial sm:rounded-full touch:min-h-11" />}
+                      render={<button type="button" className="group/trigger -ml-2 flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11" />}
                     >
                       <span className="flex min-w-0 flex-col">
                         <strong className="min-w-0 truncate text-[14.5px] font-[560]">
@@ -742,28 +742,28 @@ export function ThreadView({ threadId }: { threadId: string }) {
                           {formatCompactDate(message.created_at)}
                         </time>
                       </span>
-                      {!single ? <span className="font-mono text-[11px] tracking-[0.02em] text-faint">{String(index + 1).padStart(2, "0")}</span> : null}
                       {hasBody ? (
                         <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
                           {forceMarkdown ? "Markdown · preview" : getMessageKind(message.body_content_type)}
                         </Badge>
                       ) : null}
-                      <ChevronDownIcon className={cn("size-3.5 shrink-0 text-faint transition-transform group-hover/trigger:text-foreground", isExpanded && "rotate-180")} />
+                      <span className="ml-auto flex shrink-0 items-center gap-2.5 text-faint">
+                        <time className="hidden font-mono text-[11px] tracking-[0.02em] text-muted-foreground sm:inline" dateTime={message.created_at} title={formatDate(message.created_at)}>
+                          {formatCompactDate(message.created_at)}
+                        </time>
+                        {!single ? <span className="font-mono text-[11px] tracking-[0.02em]">{String(index + 1).padStart(2, "0")}</span> : null}
+                        <ChevronDownIcon className={cn("size-3.5 transition-transform group-hover/trigger:text-foreground", isExpanded && "rotate-180")} />
+                      </span>
                     </CollapsibleTrigger>
-                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
-                      <time className="hidden font-mono text-[11px] tracking-[0.02em] text-muted-foreground sm:inline" dateTime={message.created_at} title={formatDate(message.created_at)}>
-                        {formatCompactDate(message.created_at)}
-                      </time>
-                      <MessageMenu
-                        position={index + 1}
-                        messageId={message.id}
-                        body={message.body}
-                        asMarkdown={hasBody && isPlain ? forceMarkdown : undefined}
-                        onAsMarkdownChange={(enabled) => toggleMarkdownForMessage(message.id, enabled)}
-                        showRaw={hasBody && canRenderMarkdown ? showRaw : undefined}
-                        onShowRawChange={(enabled) => setRawMessageOverrides((current) => ({ ...current, [message.id]: enabled }))}
-                      />
-                    </div>
+                    <MessageMenu
+                      position={index + 1}
+                      messageId={message.id}
+                      body={message.body}
+                      asMarkdown={hasBody && isPlain ? forceMarkdown : undefined}
+                      onAsMarkdownChange={(enabled) => toggleMarkdownForMessage(message.id, enabled)}
+                      showRaw={hasBody && canRenderMarkdown ? showRaw : undefined}
+                      onShowRawChange={(enabled) => setRawMessageOverrides((current) => ({ ...current, [message.id]: enabled }))}
+                    />
                   </div>
                   {!isExpanded ? (
                     <CollapsibleTrigger render={<button type="button" className="mt-0.5 block w-full rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11" />}>
@@ -830,7 +830,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
 /** Sets the posts that are new to this person apart from the ones above. */
 function NewPostsLine() {
   return (
-    <h2 className="relative mb-6 flex items-center gap-3 bg-background font-mono text-[11.5px] leading-5 tracking-[0.04em] text-signal uppercase sm:mb-8" data-new-posts>
+    <h2 className="relative mb-6 flex items-center gap-3 bg-background text-[13px] leading-5 text-signal sm:mb-8" data-new-posts>
       New since you last looked
       <span className="h-px flex-1 bg-signal/40" aria-hidden="true" />
     </h2>

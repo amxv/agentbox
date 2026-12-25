@@ -225,10 +225,10 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
         {thread ? (
           <>
             <PanelHeader
-              eyebrow={`Owner inspection · ${thread.messages.length} ${thread.messages.length === 1 ? "message" : "messages"}`}
               title={thread.title}
               description={
                 <span className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[13.5px]">
+                  <span>{thread.messages.length} {thread.messages.length === 1 ? "message" : "messages"}</span>
                   <span>Owned by {thread.owner.display_name}{thread.owner.disabled_at ? " · disabled" : ""} · {thread.owner.email}</span>
                   <span>Created by {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)} · {formatDate(thread.created_at)}</span>
                   <span>Updated {formatDate(thread.updated_at)}</span>
@@ -289,7 +289,7 @@ export function OwnerContentThreadView({ threadId }: { threadId: string }) {
                     />
                     {message.assets.length > 0 ? (
                       <div className="grid gap-4">
-                        <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Attachments</span>
+                        <span className="text-[13px] text-muted-foreground">Attachments</span>
                         {message.assets.map((asset) => {
                           const resolution = assetResolutions[asset.id];
                           const unavailable = asset.unavailable || resolution?.available === false;

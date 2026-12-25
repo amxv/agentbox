@@ -735,7 +735,7 @@ export function OwnerUsersView() {
                         ) : null}
                         <section className="flex flex-col gap-2" aria-label={`${user.display_name} teams`}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Teams</span>
+                            <span className="text-[13px] text-muted-foreground">Teams</span>
                             {userTeams === undefined ? (
                               <Button
                                 size="xs"
@@ -770,7 +770,7 @@ export function OwnerUsersView() {
 
                         <section className="flex flex-col gap-3" aria-label={`${user.display_name} credentials`}>
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Credentials</span>
+                            <span className="text-[13px] text-muted-foreground">Credentials</span>
                             <Badge variant="secondary">{activeUserCredentials} active</Badge>
                           </div>
                           {userCredentials.length === 0 ? (
@@ -945,7 +945,7 @@ export function OwnerUsersView() {
 
                       <section className="flex flex-col gap-3" aria-label={`${team.name} members`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[11px] tracking-[0.05em] text-muted-foreground uppercase">Members</span>
+                          <span className="text-[13px] text-muted-foreground">Members</span>
                           <Badge variant="outline">{team.members.length} loaded</Badge>
                         </div>
                         {team.members.length === 0 ? (

@@ -142,7 +142,7 @@ function NavigationMenuContent({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5 px-3 py-2">
             <span className="truncate text-sm font-medium text-foreground">{auth.user_display_name?.trim() || "Account"}</span>
-            {auth.is_owner ? <span className="font-mono text-[10.5px] tracking-[0.05em] text-muted-foreground uppercase">Deployment owner</span> : null}
+            {auth.is_owner ? <span className="text-xs font-normal text-muted-foreground">Deployment owner</span> : null}
           </DropdownMenuLabel>
         </DropdownMenuGroup>
       ) : null}
