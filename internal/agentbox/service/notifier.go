@@ -51,14 +51,68 @@ func (n *Notifier) posted(ctx context.Context, threadTitle string, message types
 	if message.PostedVia.ByHand() {
 		exceptUserID = authorID
 	}
-	subscriptions, err := n.repo.ListPushSubscriptionsForPost(ctx, message.ThreadID, exceptUserID)
+	targets, err := n.repo.ClaimPostNotifications(ctx, message.ThreadID, exceptUserID)
 	if err != nil {
 		log.Printf("notify about message %s: find who to tell: %v", message.ID, err)
 		return
 	}
+	// Within a minute of the last buzz, the notification on screen is replaced
+	// without a sound. Apple devices would add another one, so they get nothing.
+	buzz := map[string]bool{}
+	subscriptions := []types.PushSubscription{}
+	for _, target := range targets {
+		if target.Buzz || push.Replaces(target.Endpoint) {
+			buzz[target.UserID] = target.Buzz
+			subscriptions = append(subscriptions, target.PushSubscription)
+		}
+	}
 	path := "/threads/" + url.PathEscape(message.ThreadID) + "?message=" + url.QueryEscape(message.ID)
+	n.sendAboutThread(ctx, subscriptions, message.ThreadID, func(subscription types.PushSubscription) push.Message {
+		return push.Message{Title: threadTitle, Body: notificationBody(message, subscription.UserID == authorID), Path: path, Silent: !buzz[subscription.UserID]}
+	})
+}
+
+// shared tells the people who can open a thread for the first time because
+// sharedBy has shared it with their team. The same limits apply as for posts.
+func (n *Notifier) shared(ctx context.Context, sharedBy string, thread types.ManagedThreadVisibility) {
+	if n == nil || len(thread.NewReaderIDs) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), notifyLimit)
+	defer cancel()
+	subscriptions, err := n.repo.ListPushSubscriptions(ctx, thread.NewReaderIDs)
+	if err != nil {
+		log.Printf("notify about sharing thread %s: find who to tell: %v", thread.ThreadID, err)
+		return
+	}
+	body := messageformat.Shorten(cmp.Or(sharedBy, "A teammate"), maxNotificationName) + " shared this thread with you."
+	n.sendAboutThread(ctx, subscriptions, thread.ThreadID, func(types.PushSubscription) push.Message {
+		return push.Message{Title: thread.Title, Body: body, Path: "/threads/" + url.PathEscape(thread.ThreadID)}
+	})
+}
+
+// sendAboutThread sends with the person's icon count. All notifications about
+// a thread share one tag, so the newest replaces the others.
+func (n *Notifier) sendAboutThread(ctx context.Context, subscriptions []types.PushSubscription, threadID string, compose func(types.PushSubscription) push.Message) {
+	if len(subscriptions) == 0 {
+		return
+	}
+	userIDs := []string{}
+	for _, subscription := range subscriptions {
+		userIDs = append(userIDs, subscription.UserID)
+	}
+	pending, err := n.repo.PendingPosts(ctx, userIDs)
+	if err != nil {
+		log.Printf("notify about thread %s: count unread threads: %v", threadID, err)
+	}
 	n.send(ctx, subscriptions, func(subscription types.PushSubscription) push.Message {
-		return push.Message{Title: threadTitle, Body: notificationBody(message, subscription.UserID == authorID), Path: path}
+		message := compose(subscription)
+		message.Tag = threadID
+		if err == nil {
+			count := pending[subscription.UserID].Count
+			message.IconCount = &count
+		}
+		return message
 	})
 }
 
@@ -143,6 +197,16 @@ func (s *Service) DeletePushSubscription(ctx context.Context, auth types.AuthCon
 	return s.repo.DeletePushSubscription(ctx, auth.UserID, endpoint)
 }
 
+// PendingPosts returns what waits for the person. It is the one source for the
+// number on the app's icon.
+func (s *Service) PendingPosts(ctx context.Context, auth types.AuthContext) (types.PendingPosts, error) {
+	if err := requireBrowserSession(auth); err != nil {
+		return types.PendingPosts{}, err
+	}
+	pending, err := s.repo.PendingPosts(ctx, []string{auth.UserID})
+	return pending[auth.UserID], err
+}
+
 // TestNotificationResult is what happened to a test for one device.
 type TestNotificationResult struct {
 	Label      string `json:"label"`
@@ -158,7 +222,7 @@ func (s *Service) SendTestNotification(ctx context.Context, auth types.AuthConte
 	if err := s.requireNotifications(auth); err != nil {
 		return nil, err
 	}
-	subscriptions, err := s.repo.ListPushSubscriptions(ctx, auth.UserID)
+	subscriptions, err := s.repo.ListPushSubscriptions(ctx, []string{auth.UserID})
 	if err != nil {
 		return nil, err
 	}

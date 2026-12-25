@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { AppNav } from "./app-nav";
 import { PanelPage } from "./panel-shell";
 import { PanelSessionProvider } from "./panel-session";
+import { PendingPostBar } from "./pending-post-bar";
 
 const PANEL_ROUTES = [
   "/threads",
@@ -28,6 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <PanelPage>
         <AppNav />
         {children}
+        <PendingPostBar />
       </PanelPage>
     </PanelSessionProvider>
   );

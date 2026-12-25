@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"agentbox/internal/agentbox/types"
 )
@@ -10,6 +11,8 @@ type memoryReaderState struct {
 	lastReadPosition int64
 	archivedThrough  *int64
 	muted            bool
+	lastNotifiedAt   time.Time
+	shareNotified    bool
 }
 
 func (m *MemoryRepository) UpdateReaderState(_ context.Context, userID string, threadID string, change types.ReaderStateChange) (types.ReaderState, error) {
@@ -33,11 +36,15 @@ func (m *MemoryRepository) UpdateReaderState(_ context.Context, userID string, t
 	if change.Muted != nil {
 		state.muted = *change.Muted
 	}
+	m.saveReaderState(key, state)
+	return *m.readerState(userID, threadID), nil
+}
+
+func (m *MemoryRepository) saveReaderState(key string, state memoryReaderState) {
 	if m.readerStates == nil {
 		m.readerStates = map[string]memoryReaderState{}
 	}
 	m.readerStates[key] = state
-	return *m.readerState(userID, threadID), nil
 }
 
 func (m *MemoryRepository) MarkAllThreadsRead(ctx context.Context, userID string) error {
@@ -77,11 +84,7 @@ func (m *MemoryRepository) readerState(userID string, threadID string) *types.Re
 	}
 	unread := 0
 	for _, message := range m.Messages {
-		if message.ThreadID != threadID || message.Position <= lastRead {
-			continue
-		}
-		own := message.CreatedByUserID != nil && *message.CreatedByUserID == userID
-		if !own || !message.PostedVia.ByHand() {
+		if message.ThreadID == threadID && message.Position > lastRead && !postedByHandBy(message, userID) {
 			unread++
 		}
 	}
@@ -91,6 +94,10 @@ func (m *MemoryRepository) readerState(userID string, threadID string) *types.Re
 		Archived:         state.archivedThrough != nil && *state.archivedThrough >= m.latestMessagePosition(threadID),
 		Muted:            state.muted,
 	}
+}
+
+func postedByHandBy(message types.Message, userID string) bool {
+	return message.PostedVia.ByHand() && message.CreatedByUserID != nil && *message.CreatedByUserID == userID
 }
 
 func (m *MemoryRepository) unreadSince(userID string) string {

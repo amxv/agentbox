@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/components/ui/skeleton";
 import { isAppleMobile } from "@/lib/push";
 import { BusyLabel } from "./busy-label";
+import { pendingPostsChanged } from "./pending-posts";
 import {
   notificationState,
   sendTestNotification,
@@ -18,7 +19,7 @@ import {
   type TestResult
 } from "./notifications";
 
-const WHAT_ARRIVES = "new posts in threads you own or have posted in. What you post yourself here or in Raycast stays quiet.";
+const WHAT_ARRIVES = "new posts in threads you own or have posted in, and about threads newly shared with you. What you post yourself here or in Raycast stays quiet.";
 
 /** Turns notifications on and off for this device, and says what is in the way when that isn't possible. */
 export function NotificationSettings({ userId, open, onOpenChange, menuButton }: {
@@ -86,7 +87,10 @@ function Settings({ userId }: { userId: string }) {
       {results ? <TestResults results={results} /> : null}
       {state === "off" ? (
         <DialogFooter>
-          <Button type="button" disabled={busy !== null} onClick={() => void run("on", "Could not turn on notifications", () => turnOnNotifications(userId))}>
+          <Button type="button" disabled={busy !== null} onClick={() => void run("on", "Could not turn on notifications", async () => {
+            await turnOnNotifications(userId);
+            pendingPostsChanged();
+          })}>
             <BusyLabel busy={busy === "on"}>Turn on notifications</BusyLabel>
           </Button>
         </DialogFooter>
@@ -108,7 +112,7 @@ function Settings({ userId }: { userId: string }) {
 function Explanation({ state }: { state: NotificationState }) {
   switch (state) {
     case "on":
-      return <Text>On for this device. It hears about {WHAT_ARRIVES}</Text>;
+      return <Text>On for this device. It hears about {WHAT_ARRIVES} You can mute a thread in its menu.</Text>;
     case "off":
       return <Text>Off for this device. Turn them on to hear about {WHAT_ARRIVES}</Text>;
     case "blocked":

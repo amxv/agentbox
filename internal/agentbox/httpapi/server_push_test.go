@@ -73,9 +73,12 @@ func TestNotificationsOverHTTP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want(call("", http.MethodGet, "/api/push/pending", nil), http.StatusOK, `{"count":0,"newest":null}`)
 	messages := "/api/threads/" + thread.ID + "/messages"
 	want(call("", http.MethodPost, messages, map[string]string{"body": "by hand"}), http.StatusCreated, "by hand")
 	want(call(key.Key, http.MethodPost, messages, map[string]string{"body": "by my agent"}), http.StatusCreated, "by my agent")
+	want(call("", http.MethodGet, "/api/push/pending", nil), http.StatusOK, `{"count":1,"newest":{"thread_id":"`+thread.ID+`"`)
+	want(call(key.Key, http.MethodGet, "/api/push/pending", nil), http.StatusForbidden, "BROWSER_SESSION_REQUIRED")
 	if got := receiver.Take(); len(got) != 1 || got[0].Notification.Body != "homebox: by my agent" {
 		t.Errorf("received %+v", got)
 	}

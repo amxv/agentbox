@@ -37,10 +37,14 @@ type Received struct {
 		Title    string `json:"title"`
 		Body     string `json:"body"`
 		Navigate string `json:"navigate"`
+		Tag      string `json:"tag"`
+		Silent   bool   `json:"silent"`
+		AppBadge string `json:"app_badge"`
 	} `json:"notification"`
+	AppBadge string `json:"app_badge"`
 }
 
-// Receiver is a push service on this machine.
+// Receiver stands in for every push service.
 type Receiver struct {
 	Sender   *push.Sender
 	server   *httptest.Server
@@ -65,13 +69,29 @@ func New(t testing.TB) *Receiver {
 	r.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) { r.receive(t, w, request) }))
 	t.Cleanup(r.server.Close)
 	r.Sender = push.NewSender(encode(key.Bytes()), encode(key.PublicKey().Bytes()), Origin)
-	r.Sender.TestHost = strings.TrimPrefix(r.server.URL, "http://")
+	r.Sender.Client.Transport = r
 	return r
 }
 
-// Device makes a subscription. The push service answers with answer, or takes
-// the message when that is nil.
+// RoundTrip takes the requests to all push services.
+func (r *Receiver) RoundTrip(request *http.Request) (*http.Response, error) {
+	request = request.Clone(request.Context())
+	request.URL.Scheme, request.URL.Host = "http", strings.TrimPrefix(r.server.URL, "http://")
+	return http.DefaultTransport.RoundTrip(request)
+}
+
+// Device makes a subscription at Google. The push service answers with answer,
+// or takes the message when that is nil.
 func (r *Receiver) Device(t testing.TB, label string, answer http.HandlerFunc) types.PushSubscription {
+	return r.deviceAt(t, "https://fcm.googleapis.com/", label, answer)
+}
+
+// IPhone makes a subscription at Apple.
+func (r *Receiver) IPhone(t testing.TB, label string) types.PushSubscription {
+	return r.deviceAt(t, "https://web.push.apple.com/", label, nil)
+}
+
+func (r *Receiver) deviceAt(t testing.TB, service string, label string, answer http.HandlerFunc) types.PushSubscription {
 	t.Helper()
 	private, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -86,7 +106,7 @@ func (r *Receiver) Device(t testing.TB, label string, answer http.HandlerFunc) t
 	r.devices[label] = device{private: private, auth: auth, answer: answer}
 	return types.PushSubscription{
 		ID:       "psh_" + label,
-		Endpoint: r.server.URL + "/" + label,
+		Endpoint: service + label,
 		P256dh:   encode(private.PublicKey().Bytes()),
 		Auth:     encode(auth),
 		Label:    label,

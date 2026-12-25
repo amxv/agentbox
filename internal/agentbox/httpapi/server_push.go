@@ -89,3 +89,16 @@ func (s *Server) pushEndpoint(w http.ResponseWriter, r *http.Request) (*types.Au
 	}
 	return authContext, input.Endpoint, true
 }
+
+func (s *Server) pendingPosts(w http.ResponseWriter, r *http.Request) {
+	authContext, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	pending, err := s.service.PendingPosts(r.Context(), *authContext)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pending)
+}

@@ -152,7 +152,7 @@ func (r *Repository) ManageThreadVisibility(ctx context.Context, userID string, 
 		if err := lockThreadAccessForMutation(ctx, tx, userID, threadID); err != nil {
 			return types.ManagedThreadVisibility{}, err
 		}
-		if err := tx.QueryRow(ctx, `select owner_user_id from threads where id = $1`, threadID).Scan(&state.OwnerUserID); err != nil {
+		if err := tx.QueryRow(ctx, `select owner_user_id, title from threads where id = $1`, threadID).Scan(&state.OwnerUserID, &state.Title); err != nil {
 			return types.ManagedThreadVisibility{}, err
 		}
 	} else {
@@ -190,6 +190,13 @@ where `+normalThreadAccessPredicate+` and t.id = $2
 		return types.ManagedThreadVisibility{}, err
 	}
 
+	changesTeams := len(addTeamIDs) > 0 || len(removeTeamIDs) > 0
+	var readersBefore []string
+	if changesTeams {
+		if readersBefore, err = threadReaderIDs(ctx, tx, threadID); err != nil {
+			return types.ManagedThreadVisibility{}, err
+		}
+	}
 	if len(removeTeamIDs) > 0 {
 		if _, err := tx.Exec(ctx, `
 delete from thread_team_shares
@@ -204,6 +211,15 @@ insert into thread_team_shares (thread_id, team_id, created_by_user_id)
 values ($1, $2, $3)
 on conflict (thread_id, team_id) do nothing
 `, threadID, teamID, userID); err != nil {
+			return types.ManagedThreadVisibility{}, err
+		}
+	}
+	if changesTeams {
+		readersAfter, err := threadReaderIDs(ctx, tx, threadID)
+		if err != nil {
+			return types.ManagedThreadVisibility{}, err
+		}
+		if state.NewReaderIDs, err = claimShareNotifications(ctx, tx, threadID, userID, readersBefore, readersAfter); err != nil {
 			return types.ManagedThreadVisibility{}, err
 		}
 	}

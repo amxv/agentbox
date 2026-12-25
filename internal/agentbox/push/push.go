@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"agentbox/internal/agentbox/types"
@@ -25,7 +26,7 @@ const (
 	keepForSeconds = 24 * 60 * 60
 	// recordBytes is the size of every encrypted message, which is padded to
 	// it. Push services accept up to 4,096 bytes.
-	recordBytes = 3072
+	recordBytes = 3584
 	// maxEndpointBytes leaves room to spare. Real ones have 150 to 500.
 	maxEndpointBytes = 2048
 )
@@ -39,6 +40,13 @@ type Message struct {
 	Body  string
 	// Path is what a tap opens, on the dashboard's origin.
 	Path string
+	// Tag groups notifications. A new one replaces an older one with the same
+	// tag, except on iPhones, which show both.
+	Tag string
+	// Silent replaces it without a sound.
+	Silent bool
+	// IconCount is the new number on the app's icon. Nil leaves it as it is.
+	IconCount *int
 }
 
 // declarative is the format of Declarative Web Push. Safari shows it by
@@ -50,17 +58,22 @@ type declarative struct {
 		Title    string `json:"title"`
 		Body     string `json:"body"`
 		Navigate string `json:"navigate"`
+		Tag      string `json:"tag,omitempty"`
+		Silent   bool   `json:"silent,omitempty"`
+		AppBadge string `json:"app_badge,omitempty"`
 	} `json:"notification"`
+	// AppBadge is here and above, because the first versions of Safari with
+	// this format look for it there and later ones here. All take a string.
+	AppBadge string `json:"app_badge,omitempty"`
 }
 
 type Sender struct {
 	privateKey string
 	publicKey  string
 	origin     string
-	client     *http.Client
-	// TestHost is one more host:port that may be sent to, over plain HTTP. Only
-	// tests set it. No setting does.
-	TestHost string
+	// Client makes the requests. Tests replace its transport with one that
+	// answers itself, so the list of push services applies to them too.
+	Client *http.Client
 }
 
 // NewSender takes the server's key pair and the dashboard's origin, which push
@@ -71,7 +84,7 @@ func NewSender(privateKey string, publicKey string, origin string) *Sender {
 		publicKey:  publicKey,
 		origin:     origin,
 		// A redirect could lead anywhere, so none is followed.
-		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		Client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
 }
 
@@ -82,7 +95,7 @@ func (s *Sender) PublicKey() string { return s.publicKey }
 // address, so without a list anyone who is signed in could make the server call
 // any address.
 func (s *Sender) Check(subscription types.PushSubscription) error {
-	if len(subscription.Endpoint) > maxEndpointBytes || !s.isPushService(subscription.Endpoint) {
+	if len(subscription.Endpoint) > maxEndpointBytes || !isPushService(subscription.Endpoint) {
 		return types.InvalidArgument("endpoint must be an address of the push service of Apple, Google, Mozilla, or Microsoft.")
 	}
 	key, err := decodeKey(subscription.P256dh)
@@ -98,13 +111,10 @@ func (s *Sender) Check(subscription types.PushSubscription) error {
 	return nil
 }
 
-func (s *Sender) isPushService(endpoint string) bool {
+func isPushService(endpoint string) bool {
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.User != nil {
 		return false
-	}
-	if s.TestHost != "" && parsed.Scheme == "http" && parsed.Host == s.TestHost {
-		return true
 	}
 	if parsed.Scheme != "https" || (parsed.Port() != "" && parsed.Port() != "443") {
 		return false
@@ -123,16 +133,30 @@ func (s *Sender) isPushService(endpoint string) bool {
 	return false
 }
 
+// Replaces says whether a device swaps a notification for a newer one with the
+// same tag. iPhones show both, and Safari allows no push that shows nothing.
+// https://bugs.webkit.org/show_bug.cgi?id=319860
+func Replaces(endpoint string) bool {
+	parsed, err := url.Parse(endpoint)
+	return err == nil && !strings.HasSuffix(strings.ToLower(parsed.Hostname()), ".push.apple.com")
+}
+
 // Send returns nil once the push service has accepted the message. That says
 // nothing about whether the device showed it.
 func (s *Sender) Send(ctx context.Context, subscription types.PushSubscription, message Message) error {
-	if !s.isPushService(subscription.Endpoint) {
+	if !isPushService(subscription.Endpoint) {
 		return errors.New("the address is not one of a known push service")
 	}
 	content := declarative{WebPush: 8030}
 	content.Notification.Title = message.Title
 	content.Notification.Body = message.Body
 	content.Notification.Navigate = s.origin + message.Path
+	content.Notification.Tag = message.Tag
+	content.Notification.Silent = message.Silent
+	if message.IconCount != nil {
+		content.AppBadge = strconv.Itoa(*message.IconCount)
+		content.Notification.AppBadge = content.AppBadge
+	}
 	var encoded bytes.Buffer
 	encoder := json.NewEncoder(&encoded)
 	encoder.SetEscapeHTML(false)
@@ -143,7 +167,7 @@ func (s *Sender) Send(ctx context.Context, subscription types.PushSubscription, 
 		Endpoint: subscription.Endpoint,
 		Keys:     webpush.Keys{P256dh: subscription.P256dh, Auth: subscription.Auth},
 	}, &webpush.Options{
-		HTTPClient:      s.client,
+		HTTPClient:      s.Client,
 		RecordSize:      recordBytes,
 		Subscriber:      s.origin,
 		TTL:             keepForSeconds,

@@ -1,3 +1,5 @@
+import { SHARE_PARAM } from "./pending-shares";
+
 /** What turning on notifications needs to know about a browser. */
 
 export type PushDevice = {
@@ -47,4 +49,12 @@ export function decodeKey(key: string) {
 export function hasKey(subscribed: ArrayBuffer | null | undefined, key: Uint8Array) {
   if (!subscribed || subscribed.byteLength !== key.length) return false;
   return new Uint8Array(subscribed).every((byte, index) => byte === key[index]);
+}
+
+/**
+ * Whether a page was opened without saying which post or share the person came
+ * for. A lost tap on a notification opens the app like that, on its first page.
+ */
+export function opensWithoutTarget({ pathname, search }: Pick<Location, "pathname" | "search">) {
+  return !pathname.startsWith("/threads/") && !new URLSearchParams(search).has(SHARE_PARAM);
 }

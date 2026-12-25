@@ -70,6 +70,8 @@ func decodeReaderState(raw []byte) (*types.ReaderState, error) {
 	return state, json.Unmarshal(raw, state)
 }
 
+// UpdateReaderState locks the thread before it writes, for the reason given at
+// ClaimPostNotifications.
 func (r *Repository) UpdateReaderState(ctx context.Context, userID string, threadID string, change types.ReaderStateChange) (types.ReaderState, error) {
 	result, err := r.pool.Exec(ctx, `
 insert into thread_reader_states (user_id, thread_id, last_read_position, archived_through, muted_at)
@@ -84,6 +86,7 @@ cross join lateral (
   select coalesce(max(m.position), 0) as position from messages m where m.thread_id = t.id
 ) latest
 where `+normalThreadAccessPredicate+` and t.id = $2
+for key share of t
 on conflict (user_id, thread_id) do update
 set last_read_position = greatest(thread_reader_states.last_read_position, excluded.last_read_position),
     archived_through = case when $4::boolean is null then thread_reader_states.archived_through else excluded.archived_through end,
@@ -133,6 +136,7 @@ left join thread_reader_states state on state.user_id = $1 and state.thread_id =
 where `+normalThreadAccessPredicate+`
   and latest.position > coalesce(state.last_read_position, 0)
 order by t.id
+for key share of t
 on conflict (user_id, thread_id) do update
 set last_read_position = greatest(thread_reader_states.last_read_position, excluded.last_read_position),
     updated_at = now()

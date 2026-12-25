@@ -28,7 +28,8 @@ export type FakeWindow = { focused?: boolean; visibilityState?: string; controll
 
 /** Runs the real service worker file against the fakes. */
 export function startWorker(caches: FakeCaches, server: { fetch: (input: string | { url: string }) => Promise<Response> }, edit = (source: string) => source, windows: FakeWindow[] = []) {
-  const shown: { title: string; body?: string; data?: { navigate: string } }[] = [];
+  const shown: { title: string; body?: string; data?: { navigate: string }; tag?: string; renotify?: boolean; silent?: boolean }[] = [];
+  const iconCounts: number[] = [];
   const opened: string[] = [];
   const clientOf = (window: FakeWindow) => ({
     ...window,
@@ -62,6 +63,7 @@ export function startWorker(caches: FakeCaches, server: { fetch: (input: string 
         matchAll: async () => windows.map(clientOf),
         openWindow: async (url: string) => { opened.push(url); }
       },
+      navigator: { setAppBadge: async (count: number) => { iconCounts.push(count); } },
       registration: { showNotification: async (title: string, options: object) => { shown.push({ title, ...options }); } },
       skipWaiting: async () => undefined,
       addEventListener: (name: string, listener: (event: FakeEvent) => void) => { listeners.push({ name, listener }); }
@@ -88,6 +90,7 @@ export function startWorker(caches: FakeCaches, server: { fetch: (input: string 
       await settle("push", { data: text === null ? null : { json: () => JSON.parse(text) }, notification: proposed });
       return shown;
     },
+    iconCounts,
     /** Taps a notification, and gives the windows opened so far. */
     async tap(navigate?: string) {
       let closed = false;

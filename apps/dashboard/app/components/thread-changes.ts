@@ -5,6 +5,8 @@ import type { Audience } from "@/lib/trash";
 import { dropCached, fetchCached, UnauthorizedError } from "./api-cache";
 import { apiFetch } from "./api-fetch";
 import { threadViewPath } from "./api-paths";
+import { clearNotifications } from "./notifications";
+import { pendingPostsChanged } from "./pending-posts";
 import { removeSavedCopy } from "./saved-copies";
 
 /** Renaming, deleting and restoring a thread. Only its owner can. Afterwards no list or saved copy still shows the thread as it was. */
@@ -46,6 +48,8 @@ let justDeleted: DeletedThread | null = null;
 export async function deleteThread(thread: DeletedThread) {
   // Its owner gets a 404 only when it is deleted already, such as by an earlier try whose answer was lost.
   await change(threadPath(thread.id), { method: "DELETE" });
+  pendingPostsChanged();
+  void clearNotifications(thread.id);
   dropCached(LISTS);
   dropCached(`${threadPath(thread.id)}/`);
   await removeSavedCopy(threadViewPath(thread.id));
@@ -64,6 +68,7 @@ export function forgetDeletedThread() {
 export async function restoreThread(threadId: string) {
   const { status } = await change(`${threadPath(threadId)}/restore`, { method: "POST" });
   if (status === 404) throw new Error("It is no longer in the trash.");
+  pendingPostsChanged();
   dropCached(LISTS);
 }
 

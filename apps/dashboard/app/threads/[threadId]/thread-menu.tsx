@@ -3,6 +3,8 @@
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  BellIcon,
+  BellOffIcon,
   CheckIcon,
   EllipsisIcon,
   LinkIcon,
@@ -52,14 +54,16 @@ type DialogProps = {
 };
 
 /** Everything that can be done with a thread as a whole. Only its owner can rename or delete it. */
-export function ThreadMenu({ thread, owned, archived, offline, busy, onToggleArchived, onRenamed }: {
+export function ThreadMenu({ thread, owned, archived, muted, offline, busy, onToggleArchived, onToggleMuted, onRenamed }: {
   thread: MenuThread;
   owned: boolean;
   archived: boolean;
+  muted: boolean;
   offline: boolean;
-  /** The archive is being changed. */
+  /** The archive or the notifications are being changed. */
   busy: boolean;
   onToggleArchived: () => void;
+  onToggleMuted: () => void;
   onRenamed: (title: string) => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -94,6 +98,10 @@ export function ThreadMenu({ thread, owned, archived, offline, busy, onToggleArc
           <DropdownMenuItem disabled={offline || busy} onClick={onToggleArchived}>
             {archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
             {archived ? "Unarchive" : "Archive"}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={offline || busy} onClick={onToggleMuted}>
+            {muted ? <BellIcon /> : <BellOffIcon />}
+            {muted ? "Unmute notifications" : "Mute notifications"}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void copy(threadWebUrl(window.location.origin, thread.id))}><LinkIcon />Copy link</DropdownMenuItem>
           <DropdownMenuItem onClick={() => void copy(experimentalIosPwaThreadUrl(window.location.origin, thread.id))}>

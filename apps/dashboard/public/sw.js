@@ -53,13 +53,24 @@ self.addEventListener("push", (event) => {
   // Safari already shows a message that it hands over like this.
   if (event.notification) return;
   let notification;
+  let iconCount;
   try {
-    ({ notification } = event.data.json());
+    ({ notification, app_badge: iconCount } = event.data.json());
   } catch {
     // Browsers expect every push to show something.
   }
-  const { title = "Agentbox", body = "There is something new on the board.", navigate = BOARD_PAGE } = notification ?? {};
-  event.waitUntil(self.registration.showNotification(title, { body, icon: "/icons/agentbox-192.png", data: { navigate } }));
+  const { title = "Agentbox", body = "There is something new on the board.", navigate = BOARD_PAGE, tag, silent = false } = notification ?? {};
+  event.waitUntil(Promise.all([
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/agentbox-192.png",
+      data: { navigate },
+      silent,
+      // Without renotify, one that replaces another never makes a sound.
+      ...(tag ? { tag, renotify: !silent } : {})
+    }),
+    showIconCount(iconCount)
+  ]));
 });
 
 self.addEventListener("notificationclick", (event) => {
@@ -101,6 +112,16 @@ async function receiveShare(request) {
     // The form is damaged, or the device is full.
   }
   return Response.redirect(`${self.location.origin}${BOARD_PAGE}?${SHARE_PARAM}=${result}`, 303);
+}
+
+/** Android has no number on the icon. It shows a dot by itself. */
+async function showIconCount(count) {
+  if (count === undefined) return;
+  try {
+    await self.navigator.setAppBadge?.(Number(count));
+  } catch {
+    // The app isn't installed, or may not change its icon.
+  }
 }
 
 /** Uses the window that is open already, if there is one. */

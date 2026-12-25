@@ -49,6 +49,7 @@ import { markThreadShown, shownPosition, updateReaderState, type ReaderState } f
 import { NeedsConnection, SavedCopyNotice } from "../../components/saved-copy-notice";
 import { noteThreadOpened } from "../../components/saved-copies";
 import { ThreadSourceIcon } from "../../components/thread-source-icon";
+import { clearNotifications } from "../../components/notifications";
 import { useOffline } from "../../components/use-offline";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
@@ -231,8 +232,8 @@ function OpenThread({ threadId }: { threadId: string }) {
   const [savedAt, setSavedAt] = useState<number | undefined>();
   const [needsConnection, setNeedsConnection] = useState(false);
   const offline = useOffline() || savedAt !== undefined;
-  const [archiving, setArchiving] = useState(false);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [changingState, setChangingState] = useState(false);
+  const [stateError, setStateError] = useState<{ title: string; text: string } | null>(null);
   const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread, linkedMessageId, shownBefore));
   // The "New since you last looked" line stays where it was when the thread
   // opened. Until the server has answered, a cached copy decides.
@@ -483,23 +484,43 @@ function OpenThread({ threadId }: { threadId: string }) {
     return () => document.removeEventListener("visibilitychange", markShown);
   }, [answered, messagesShown, offline, thread]);
 
-  async function toggleArchived() {
-    if (!thread || archiving) return;
-    setArchiving(true);
-    setArchiveError(null);
+  // The person may have come from another notification than this thread's.
+  useEffect(() => {
+    if (!answered || !messagesShown || offline) return;
+    function clear() {
+      if (!document.hidden) void clearNotifications(threadId);
+    }
+    clear();
+    document.addEventListener("visibilitychange", clear);
+    return () => document.removeEventListener("visibilitychange", clear);
+  }, [answered, messagesShown, offline, thread, threadId]);
+
+  async function changeReaderState(change: Parameters<typeof updateReaderState>[1], failure: string) {
+    if (!thread || changingState) return;
+    setChangingState(true);
+    setStateError(null);
     try {
-      // Archiving covers only what is on screen, so a post that arrived in the
-      // meantime keeps the thread on the board and shows up in the reload.
-      await updateReaderState(thread.id, thread.reader?.archived
-        ? { archived: false }
-        : { archived: true, read_through: thread.messages.length });
+      await updateReaderState(thread.id, change);
       dropCached("/api/threads?");
       await loadThread({ quiet: true });
     } catch (err) {
-      setArchiveError(err instanceof Error ? err.message : String(err));
+      setStateError({ title: failure, text: err instanceof Error ? err.message : String(err) });
     } finally {
-      setArchiving(false);
+      setChangingState(false);
     }
+  }
+
+  function toggleArchived() {
+    // Archiving covers only what is on screen, so a post that arrived in the
+    // meantime keeps the thread on the board and shows up in the reload.
+    void changeReaderState(thread?.reader?.archived
+      ? { archived: false }
+      : { archived: true, read_through: thread?.messages.length }, "Could not change the archive");
+  }
+
+  function toggleMuted() {
+    const muted = !thread?.reader?.muted;
+    void changeReaderState({ muted }, `Could not ${muted ? "mute" : "unmute"} the thread`);
   }
 
   function showNewTitle(title: string) {
@@ -708,7 +729,7 @@ function OpenThread({ threadId }: { threadId: string }) {
             </h1>
             <p className="text-[13px] text-muted-foreground">
               {thread
-                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}${thread.reader?.archived ? " · Archived" : ""}`
+                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}${thread.reader?.archived ? " · Archived" : ""}${thread.reader?.muted ? " · Muted" : ""}`
                 : "\u00a0"}
             </p>
             <div className="-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
@@ -750,8 +771,10 @@ function OpenThread({ threadId }: { threadId: string }) {
                 owned={thread.visibility_summary.owned_by_me}
                 archived={thread.reader?.archived ?? false}
                 offline={offline}
-                busy={archiving}
-                onToggleArchived={() => void toggleArchived()}
+                muted={thread.reader?.muted ?? false}
+                busy={changingState}
+                onToggleArchived={toggleArchived}
+                onToggleMuted={toggleMuted}
                 onRenamed={showNewTitle}
               />
             ) : null}
@@ -768,11 +791,11 @@ function OpenThread({ threadId }: { threadId: string }) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        {archiveError ? (
+        {stateError ? (
           <Alert variant="destructive" role="status">
             <ShieldAlertIcon />
-            <AlertTitle>Could not change the archive</AlertTitle>
-            <AlertDescription>{archiveError}</AlertDescription>
+            <AlertTitle>{stateError.title}</AlertTitle>
+            <AlertDescription>{stateError.text}</AlertDescription>
           </Alert>
         ) : null}
         {markdownPreview.error ? (

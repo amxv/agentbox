@@ -2,6 +2,7 @@
 
 import { UnauthorizedError } from "./api-cache";
 import { apiFetch } from "./api-fetch";
+import { pendingPostsChanged } from "./pending-posts";
 
 /** The signed-in person's private state for one thread. */
 export type ReaderState = {
@@ -34,6 +35,7 @@ export async function updateReaderState(threadId: string, change: ReaderStateCha
   });
   const data = await response.json().catch(() => ({})) as { reader?: ReaderState; error?: string };
   if (!response.ok || !data.reader) throw new Error(data.error ?? `HTTP ${response.status}`);
+  pendingPostsChanged();
   return data.reader;
 }
 
@@ -71,6 +73,7 @@ export async function markAllThreadsRead(listed: ListedThread[]) {
     const data = await response.json().catch(() => ({})) as { error?: string };
     throw new Error(data.error ?? `HTTP ${response.status}`);
   }
+  pendingPostsChanged();
   for (const { id, message_count = 0 } of listed) shownThrough.set(id, Math.max(message_count, shownPosition(id)));
 }
 

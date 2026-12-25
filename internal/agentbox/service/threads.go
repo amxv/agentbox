@@ -314,6 +314,7 @@ func (s *Service) ManageThreadVisibility(ctx context.Context, auth types.AuthCon
 	if err != nil {
 		return types.ManagedThreadVisibility{}, err
 	}
+	s.notifier.shared(ctx, auth.UserDisplayName, state)
 	if state.PublicLink != nil && strings.TrimSpace(state.PublicLink.Token) != "" && baseURL != "" {
 		state.PublicURL = publicThreadURL(baseURL, state.PublicLink.Token)
 		state.PublicMarkdownURL = publicThreadMarkdownURL(baseURL, state.PublicLink.Token)

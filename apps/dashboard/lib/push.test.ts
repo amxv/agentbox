@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decodeKey, deviceLabel, hasKey, pushSupport } from "./push";
+import { decodeKey, deviceLabel, hasKey, opensWithoutTarget, pushSupport } from "./push";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1";
 const MAC_SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
@@ -36,4 +36,16 @@ test("a subscription made with another key is recognised", () => {
   assert.equal(hasKey(new Uint8Array([4, 255, 191, 0, 1]).buffer, key), true);
   assert.equal(hasKey(new Uint8Array([4, 255, 191, 0, 2]).buffer, key), false);
   assert.equal(hasKey(null, key), false);
+});
+
+test("only a plain open offers the newest unread post", () => {
+  const opens = (path: string) => {
+    const { pathname, search } = new URL(path, "https://agentbox.test");
+    return opensWithoutTarget({ pathname, search });
+  };
+  assert.equal(opens("/threads"), true);
+  assert.equal(opens("/keys"), true);
+  assert.equal(opens("/threads/thr_1?message=msg_1"), false);
+  assert.equal(opens("/threads/thr_1"), false);
+  assert.equal(opens("/threads?share=received"), false);
 });

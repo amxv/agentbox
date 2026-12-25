@@ -65,6 +65,7 @@ func (s *Server) routes() []route {
 		{"POST /api/push/subscriptions", s.savePushSubscription},
 		{"DELETE /api/push/subscriptions", s.deletePushSubscription},
 		{"POST /api/push/test", s.sendTestNotification},
+		{"GET /api/push/pending", s.pendingPosts},
 
 		// The MCP handler answers every method itself, because some assistants
 		// start with HEAD.

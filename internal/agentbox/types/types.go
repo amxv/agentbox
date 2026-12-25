@@ -304,6 +304,11 @@ type ManagedThreadVisibility struct {
 	PublicLink        *ThreadPublicLink `json:"public_link,omitempty"`
 	PublicURL         string            `json:"public_url,omitempty"`
 	PublicMarkdownURL string            `json:"public_markdown_url,omitempty"`
+	// Title and NewReaderIDs are for notifications. The second lists the people
+	// who can open the thread for the first time after this change, without the
+	// person who made it.
+	Title        string   `json:"-"`
+	NewReaderIDs []string `json:"-"`
 }
 
 type PublicAsset struct {

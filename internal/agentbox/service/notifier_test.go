@@ -21,6 +21,7 @@ type notifierFixture struct {
 	owner    types.User
 	mate     types.User
 	thread   types.Thread
+	clock    time.Time
 }
 
 // newNotifierFixture is a thread that its owner shares with a teammate. Both
@@ -29,6 +30,8 @@ func newNotifierFixture(t *testing.T) *notifierFixture {
 	repo := &db.MemoryRepository{}
 	f := &notifierFixture{T: t, svc: New(repo, &assets.FakeStore{}), repo: repo, receiver: pushtest.New(t)}
 	f.svc.SendNotificationsWith(f.receiver.Sender)
+	f.clock = time.Now()
+	repo.Now = func() time.Time { return f.clock }
 	var err error
 	if f.owner, err = repo.BootstrapOwner(t.Context(), "owner@example.com", "Ada", "hash"); err != nil {
 		t.Fatal(err)
@@ -51,6 +54,7 @@ func newNotifierFixture(t *testing.T) *notifierFixture {
 	}
 	f.subscribe(f.owner, "owner-phone", nil)
 	f.subscribe(f.mate, "mate-phone", nil)
+	f.aMinuteLater()
 	return f
 }
 
@@ -62,9 +66,16 @@ func agent(user types.User) types.AuthContext {
 	return types.AuthContext{UserID: user.ID, UserDisplayName: user.DisplayName, SubjectType: types.AuthSubjectAPIKey, ActorName: "homebox", Scopes: defaultAPIKeyScopes()}
 }
 
+func (f *notifierFixture) aMinuteLater() { f.clock = f.clock.Add(time.Minute) }
+
 func (f *notifierFixture) subscribe(user types.User, label string, answer http.HandlerFunc) {
 	f.Helper()
-	if err := f.svc.SavePushSubscription(f.Context(), browser(user), f.receiver.Device(f, label, answer)); err != nil {
+	f.save(user, f.receiver.Device(f, label, answer))
+}
+
+func (f *notifierFixture) save(user types.User, device types.PushSubscription) {
+	f.Helper()
+	if err := f.svc.SavePushSubscription(f.Context(), browser(user), device); err != nil {
 		f.Fatal(err)
 	}
 }
@@ -140,6 +151,7 @@ func TestEveryWayToPostNotifiesOnce(t *testing.T) {
 		f.post(agent(f.owner), "same", "key-1")
 	}
 	f.wantDevices("a repeated post", "owner-phone")
+	f.aMinuteLater()
 
 	for range 2 {
 		if _, _, err := f.svc.CreateThreadWithMessage(t.Context(), agent(f.owner), "New", "first", nil, "key-2"); err != nil {
@@ -220,4 +232,164 @@ func TestTestNotificationReportsEachDevice(t *testing.T) {
 		}
 	}
 	f.wantDevices("a test", "owner-phone")
+}
+
+func TestASecondPostWithinAMinuteMakesNoSound(t *testing.T) {
+	f := newNotifierFixture(t)
+	f.save(f.owner, f.receiver.IPhone(t, "owner-iphone"))
+	silent := func(received []pushtest.Received) map[string]bool {
+		silent := map[string]bool{}
+		for _, message := range received {
+			silent[message.Device] = message.Notification.Silent
+			if message.Notification.Tag != f.thread.ID {
+				t.Errorf("tag=%q", message.Notification.Tag)
+			}
+		}
+		return silent
+	}
+	f.post(agent(f.owner), "one", "")
+	if got := silent(f.wantDevices("the first post", "owner-phone", "owner-iphone")); got["owner-phone"] || got["owner-iphone"] {
+		t.Errorf("the first post is silent: %v", got)
+	}
+	f.post(agent(f.owner), "two", "")
+	received := f.wantDevices("a second post", "owner-phone")
+	if !silent(received)["owner-phone"] || received[0].Notification.Body != "homebox: two" {
+		t.Errorf("the second post: %+v", received)
+	}
+	f.aMinuteLater()
+	f.post(agent(f.owner), "three", "")
+	if got := silent(f.wantDevices("a minute later", "owner-phone", "owner-iphone")); got["owner-phone"] || got["owner-iphone"] {
+		t.Errorf("a minute later is silent: %v", got)
+	}
+}
+
+func TestAPushCarriesTheIconCount(t *testing.T) {
+	f := newNotifierFixture(t)
+	other, err := f.svc.CreateThread(t.Context(), browser(f.owner), "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := func(what string, count string) {
+		t.Helper()
+		if got := f.wantDevices(what, "owner-phone"); len(got) == 1 && (got[0].AppBadge != count || got[0].Notification.AppBadge != count) {
+			t.Errorf("%s: count %q and %q, want %q", what, got[0].AppBadge, got[0].Notification.AppBadge, count)
+		}
+	}
+	first := f.post(agent(f.owner), "one", "")
+	want("one thread", "1")
+	f.post(agent(f.owner), "two", "")
+	want("two posts in it", "1")
+	if _, err := f.svc.PostMessage(t.Context(), agent(f.owner), PostMessageParams{ThreadID: other.ID, Body: "three"}); err != nil {
+		t.Fatal(err)
+	}
+	want("two threads", "2")
+	pending, err := f.svc.PendingPosts(t.Context(), browser(f.owner))
+	if err != nil || pending.Count != 2 || pending.Newest == nil || pending.Newest.ThreadID != other.ID {
+		t.Errorf("pending=%+v err=%v", pending, err)
+	}
+	if _, err := f.svc.PendingPosts(t.Context(), agent(f.owner)); err == nil {
+		t.Error("an API key can ask for the icon count")
+	}
+	muted := true
+	if _, err := f.svc.UpdateReaderState(t.Context(), browser(f.owner), other.ID, types.ReaderStateChange{Muted: &muted}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.PostMessage(t.Context(), agent(f.owner), PostMessageParams{ThreadID: other.ID, Body: "four"}); err != nil {
+		t.Fatal(err)
+	}
+	f.wantDevices("a muted thread")
+	through := first.Position + 1
+	if _, err := f.svc.UpdateReaderState(t.Context(), browser(f.owner), f.thread.ID, types.ReaderStateChange{ReadThrough: &through}); err != nil {
+		t.Fatal(err)
+	}
+	if pending, err := f.svc.PendingPosts(t.Context(), browser(f.owner)); err != nil || pending.Count != 0 || pending.Newest != nil {
+		t.Errorf("after reading: pending=%+v err=%v", pending, err)
+	}
+	if _, err := f.svc.SendTestNotification(t.Context(), browser(f.owner), ""); err != nil {
+		t.Fatal(err)
+	}
+	want("a test leaves the count alone", "")
+}
+
+func TestSharingAThreadNotifiesNewMembersOnce(t *testing.T) {
+	f := newNotifierFixture(t)
+	thread, err := f.svc.CreateThread(t.Context(), browser(f.owner), "Hosting costs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	manage := func(auth types.AuthContext, input types.ManageThreadVisibilityInput) {
+		t.Helper()
+		if _, err := f.svc.ManageThreadVisibility(t.Context(), auth, thread.ID, pushtest.Origin, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add, remove := types.ManageThreadVisibilityInput{AddTeams: []string{"lab"}}, types.ManageThreadVisibilityInput{RemoveTeams: []string{"lab"}}
+	manage(agent(f.owner), add)
+	if got := f.wantDevices("a new share", "mate-phone"); len(got) == 1 {
+		got := got[0].Notification
+		if got.Title != "Hosting costs" || got.Body != "Ada shared this thread with you." || got.Navigate != pushtest.Origin+"/threads/"+thread.ID || got.AppBadge != "0" {
+			t.Errorf("notification=%+v", got)
+		}
+	}
+	f.aMinuteLater()
+	manage(browser(f.owner), add)
+	manage(browser(f.owner), remove)
+	manage(browser(f.owner), add)
+	f.wantDevices("sharing it again")
+	if _, err := f.svc.PostMessage(t.Context(), agent(f.owner), PostMessageParams{ThreadID: thread.ID, Body: "more"}); err != nil {
+		t.Fatal(err)
+	}
+	f.wantDevices("a later post", "owner-phone")
+
+	f.subscribe(f.mate, "silent", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	if thread, err = f.svc.CreateThread(t.Context(), browser(f.owner), "Slow"); err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	manage(browser(f.owner), add)
+	if took := time.Since(started); took > 3*time.Second {
+		t.Errorf("sharing took %s", took)
+	}
+	f.wantDevices("a share with a broken device", "mate-phone")
+}
+
+func TestManyPostsAtOnceBuzzOnce(t *testing.T) {
+	repo, cleanup := openSmallPoolServiceTestRepository(t, 10)
+	t.Cleanup(cleanup)
+	if err := repo.Migrate(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	receiver := pushtest.New(t)
+	svc := New(repo, &assets.FakeStore{})
+	svc.SendNotificationsWith(receiver.Sender)
+	owner, err := repo.BootstrapOwner(t.Context(), "owner@example.com", "Ada", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, device := range []types.PushSubscription{receiver.IPhone(t, "iphone"), receiver.Device(t, "laptop", nil)} {
+		if err := svc.SavePushSubscription(t.Context(), browser(owner), device); err != nil {
+			t.Fatal(err)
+		}
+	}
+	thread, err := svc.CreateThread(t.Context(), browser(owner), "Busy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, failures := atOnce(func() (string, error) {
+		message, err := svc.PostMessage(t.Context(), agent(owner), PostMessageParams{ThreadID: thread.ID, Body: "at once"})
+		return message.ID, err
+	})
+	if len(ids) != 20 || len(failures) != 0 {
+		t.Fatalf("%d posts, failures %v", len(ids), failures)
+	}
+	pushes, buzzes := map[string]int{}, map[string]int{}
+	for _, message := range receiver.Take() {
+		pushes[message.Device]++
+		if !message.Notification.Silent {
+			buzzes[message.Device]++
+		}
+	}
+	if pushes["iphone"] != 1 || buzzes["iphone"] != 1 || pushes["laptop"] != 20 || buzzes["laptop"] != 1 {
+		t.Errorf("pushes=%v buzzes=%v", pushes, buzzes)
+	}
 }

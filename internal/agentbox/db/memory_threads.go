@@ -122,7 +122,12 @@ func (m *MemoryRepository) ManageThreadVisibility(_ context.Context, userID stri
 			CreatedAt:       now,
 		})
 	}
+	readersBefore := m.threadReaderIDs(threadID)
 	m.ThreadTeamShares = shares
+	var newReaderIDs []string
+	if len(addTeamIDs) > 0 || len(removeTeamIDs) > 0 {
+		newReaderIDs = m.claimShareNotifications(threadID, userID, readersBefore, m.threadReaderIDs(threadID))
+	}
 
 	if input.Public != nil && !*input.Public {
 		if activeLinkIndex >= 0 {
@@ -159,6 +164,8 @@ func (m *MemoryRepository) ManageThreadVisibility(_ context.Context, userID stri
 		SharedTeams:    m.threadVisibility(*thread).SharedTeams,
 		AvailableTeams: availableTeams,
 		Public:         activeLinkIndex >= 0,
+		Title:          thread.Title,
+		NewReaderIDs:   newReaderIDs,
 	}
 	if activeLinkIndex >= 0 {
 		link := m.ThreadPublicLinks[activeLinkIndex]

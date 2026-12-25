@@ -13,8 +13,6 @@ import (
 func TestOnlyKnownPushServicesAreCalled(t *testing.T) {
 	receiver := pushtest.New(t)
 	device := receiver.Device(t, "phone", nil)
-	local := device.Endpoint
-	production := push.NewSender("", "", pushtest.Origin)
 	for _, endpoint := range []string{
 		"https://web.push.apple.com/QGuQ",
 		"https://fcm.googleapis.com/fcm/send/abc:def",
@@ -23,12 +21,12 @@ func TestOnlyKnownPushServicesAreCalled(t *testing.T) {
 		"https://wns2-par02p.notify.windows.com/w/?token=abc",
 	} {
 		device.Endpoint = endpoint
-		if err := production.Check(device); err != nil {
+		if err := receiver.Sender.Check(device); err != nil {
 			t.Errorf("%s: %v", endpoint, err)
 		}
 	}
 	for _, endpoint := range []string{
-		"", "nonsense", local,
+		"", "nonsense",
 		"http://web.push.apple.com/x",
 		"https://web.push.apple.com:8443/x",
 		"https://user@web.push.apple.com/x",
@@ -40,15 +38,15 @@ func TestOnlyKnownPushServicesAreCalled(t *testing.T) {
 		"https://web.push.apple.com/" + strings.Repeat("x", 2048),
 	} {
 		device.Endpoint = endpoint
-		if production.Check(device) == nil {
+		if receiver.Sender.Check(device) == nil {
 			t.Errorf("%q can be saved", endpoint)
 		}
-		if endpoint != "" && len(endpoint) < 2048 && production.Send(t.Context(), device, push.Message{}) == nil {
+		if endpoint != "" && len(endpoint) < 2048 && receiver.Sender.Send(t.Context(), device, push.Message{}) == nil {
 			t.Errorf("%q is called", endpoint)
 		}
 	}
 	if got := receiver.Take(); len(got) != 0 {
-		t.Errorf("a sender without a test host reached this machine: %+v", got)
+		t.Errorf("an address that is not on the list was called: %+v", got)
 	}
 }
 
@@ -71,7 +69,9 @@ func TestLongestMessageStaysUnderTheLimit(t *testing.T) {
 	receiver := pushtest.New(t)
 	worst := strings.Repeat("\x01", 250)
 	link := "/threads/thr_" + strings.Repeat("0", 36) + "?message=msg_" + strings.Repeat("0", 36)
-	if err := receiver.Sender.Send(t.Context(), receiver.Device(t, "phone", nil), push.Message{Title: worst[:200], Body: worst, Path: link}); err != nil {
+	count := 1_000_000
+	message := push.Message{Title: worst[:200], Body: worst, Path: link, Tag: "thr_" + strings.Repeat("0", 36), Silent: true, IconCount: &count}
+	if err := receiver.Sender.Send(t.Context(), receiver.Device(t, "phone", nil), message); err != nil {
 		t.Fatal(err)
 	}
 	got := receiver.Take()

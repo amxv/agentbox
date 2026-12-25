@@ -39,6 +39,24 @@ async function request<T>(url: string, method = "GET", body?: object) {
   return data;
 }
 
+/** Whether notifications are on here, for this person or for anyone, going by what the device remembers. */
+export function hasNotifications(userId?: string) {
+  const person = window.localStorage.getItem(PERSON_KEY);
+  return person !== null && (userId === undefined || person === userId);
+}
+
+/** Closes what is on screen about a thread, or about everything. */
+export async function clearNotifications(threadId?: string) {
+  if (!hasNotifications()) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const shown = await registration?.getNotifications(threadId === undefined ? undefined : { tag: threadId }) ?? [];
+    for (const notification of shown) notification.close();
+  } catch {
+    // They stay until the person closes them.
+  }
+}
+
 async function currentSubscription() {
   if (!thisDevice().capable) return null;
   const registration = await navigator.serviceWorker.getRegistration();
@@ -78,6 +96,8 @@ export async function turnOnNotifications(userId: string) {
 }
 
 async function forgetSubscription(subscription: PushSubscription | null) {
+  await clearNotifications();
+  void navigator.clearAppBadge?.().catch(() => undefined);
   window.localStorage.removeItem(PERSON_KEY);
   // The server also removes a device once its push service says that it is gone.
   await subscription?.unsubscribe().catch(() => undefined);
