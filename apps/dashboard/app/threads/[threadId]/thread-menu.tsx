@@ -9,7 +9,6 @@ import {
   EllipsisIcon,
   LinkIcon,
   PencilIcon,
-  SmartphoneIcon,
   Trash2Icon,
   XIcon
 } from "lucide-react";
@@ -37,7 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { experimentalIosPwaThreadUrl, threadWebUrl } from "@/lib/thread-links";
+import { threadWebUrl } from "@/lib/thread-links";
 import { deletionWarning, type Audience } from "@/lib/trash";
 import { UnauthorizedError } from "../../components/api-cache";
 import { loginPathForCurrentPage } from "../../components/api-paths";
@@ -104,13 +103,6 @@ export function ThreadMenu({ thread, owned, archived, muted, offline, busy, onTo
             {muted ? "Unmute notifications" : "Mute notifications"}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void copy(threadWebUrl(window.location.origin, thread.id))}><LinkIcon />Copy link</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => void copy(experimentalIosPwaThreadUrl(window.location.origin, thread.id))}>
-            <SmartphoneIcon />
-            <span className="flex flex-col">
-              Copy iPhone app link
-              <span className="text-xs leading-snug text-muted-foreground">Experimental. It may open the app without the thread.</span>
-            </span>
-          </DropdownMenuItem>
           {owned ? (
             <>
               <DropdownMenuSeparator className="my-1" />
