@@ -126,6 +126,15 @@ function parseDraft(raw: string | null): PostDraft {
   }
 }
 
+/**
+ * Whether the next try has to send the files again. Prepared uploads expire
+ * after a few minutes. While an earlier try is still attaching them they are
+ * kept, because other uploads would make it a different post, and post twice.
+ */
+export function needsNewUploads(errorCode: string | undefined) {
+  return errorCode !== undefined && errorCode.startsWith("UPLOAD_") && errorCode !== "UPLOAD_FINALIZING";
+}
+
 /** Reads a draft back after a reload. Its files are gone, so a post that had files can't be repeated as it was. */
 export function restoreDraft(storage: DraftStorage, key: string): PostDraft {
   const draft = parseDraft(storage.getItem(key));

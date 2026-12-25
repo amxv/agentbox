@@ -9,6 +9,7 @@ import {
   isDraftEmpty,
   missingFiles,
   moveDraft,
+  needsNewUploads,
   NEW_THREAD_SLOT,
   removeDrafts,
   removePostedDraft,
@@ -186,8 +187,7 @@ export function usePostDraft(slot: string) {
         void forgetShares(current.shareIds);
         return { threadId, messageId: message.id };
       } catch (err) {
-        // Prepared uploads expire after a few minutes. The next try sends the files again.
-        if (err instanceof WriteError && err.code?.startsWith("UPLOAD_")) uploads.current = null;
+        if (err instanceof WriteError && needsNewUploads(err.code)) uploads.current = null;
         if (err instanceof WriteError && err.code === "IDEMPOTENCY_KEY_REUSED") save({ ...current, postKey: undefined });
         throw err;
       }

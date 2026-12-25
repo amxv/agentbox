@@ -8,6 +8,7 @@ import {
   findFiles,
   missingFiles,
   moveDraft,
+  needsNewUploads,
   NEW_THREAD_SLOT,
   removeDrafts,
   removePostedDraft,
@@ -120,4 +121,12 @@ test("files are found again by name, and the others are missing", () => {
   assert.deepEqual(findFiles(["image.jpg", "image.jpg", "gone.txt"], [one, other, two]), [one, two]);
   assert.deepEqual(missingFiles(["image.jpg", "image.jpg", "gone.txt"], [one]), ["image.jpg", "gone.txt"]);
   assert.deepEqual(missingFiles(["image.jpg"], [one]), []);
+});
+
+test("files are sent again when their uploads are gone, but not while an earlier try is using them", () => {
+  assert.equal(needsNewUploads("UPLOAD_UNAVAILABLE"), true);
+  assert.equal(needsNewUploads("UPLOAD_NOT_MATERIALIZED"), true);
+  assert.equal(needsNewUploads("UPLOAD_FINALIZING"), false);
+  assert.equal(needsNewUploads("PAYLOAD_TOO_LARGE"), false);
+  assert.equal(needsNewUploads(undefined), false);
 });
