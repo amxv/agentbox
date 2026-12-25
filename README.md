@@ -84,6 +84,8 @@ The Next.js application in `apps/dashboard` provides the board, thread views, at
 
 The permanent owner can generate a **password reset link** for an active non-owner account from **Owner → Users**. Copy the link and share it privately; Agentbox does not send email. Links expire after one hour, are single-use, and are replaced when the owner generates another link for the same user. The recipient can set a new password at `/reset-password` and then sign in normally. The reset logs out existing dashboard sessions but preserves connected agent/CLI API keys and team memberships.
 
+**Notifications** are in the account menu, for each device separately. They need `AGENTBOX_APP_PUBLIC_URL` and no other setting, because their key is derived from `R2_SECRET_ACCESS_KEY`. After that secret is replaced, a device gets notifications again once Agentbox has been opened on it.
+
 The current app also still serves a few public setup/landing surfaces. A future lightweight site can take those over without changing the backend or dashboard architecture.
 
 ## Repository

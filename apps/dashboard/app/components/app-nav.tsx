@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import {
+  BellIcon,
   ChevronDownIcon,
   KeyRoundIcon,
   LayoutListIcon,
@@ -14,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -32,6 +33,8 @@ import { AgentboxLogo } from "./agentbox-logo";
 import type { SavedPerson } from "@/lib/offline-store";
 import { clearCache } from "./api-cache";
 import { NoAnswerError } from "./api-fetch";
+import { NotificationSettings } from "./notification-settings";
+import { endNotifications } from "./notifications";
 import { panelContainer } from "./panel-shell";
 import { usePanelSession } from "./panel-session";
 import { clearShownThreads } from "./reader-state";
@@ -80,6 +83,8 @@ export function AppNav() {
   const { auth, loading, clear } = usePanelSession();
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const menuRef = useRef<HTMLButtonElement | null>(null);
   const links = auth?.is_owner ? [...PRIMARY_LINKS, ...OWNER_LINKS] : PRIMARY_LINKS;
   const accountLabel = auth?.user_display_name?.trim() || "Account";
 
@@ -87,6 +92,7 @@ export function AppNav() {
     setSigningOut(true);
     setSignOutError(null);
     try {
+      await endNotifications();
       await signOutSession();
       clearCache();
       clearShownThreads();
@@ -114,7 +120,7 @@ export function AppNav() {
           <div className="hidden sm:block"><ThemeSwitcher compact /></div>
           <DropdownMenu onOpenChange={(open) => { if (open) setSignOutError(null); }}>
             <DropdownMenuTrigger
-              render={<Button variant="ghost" className="h-9 max-w-56 gap-2 pr-2.5 pl-1 text-foreground" disabled={!auth} />}
+              render={<Button ref={menuRef} variant="ghost" className="h-9 max-w-56 gap-2 pr-2.5 pl-1 text-foreground" disabled={!auth} />}
             >
               <span className="flex size-7 flex-none items-center justify-center rounded-full bg-secondary font-mono text-[10.5px] text-foreground ring-1 ring-border">
                 {auth ? initials(auth.user_display_name) : "··"}
@@ -124,8 +130,9 @@ export function AppNav() {
               <MenuIcon className="md:hidden" />
               <span className="sr-only">Open account and navigation menu</span>
             </DropdownMenuTrigger>
-            <NavigationMenuContent auth={auth} links={links} pathname={pathname} signingOut={signingOut} signOutError={signOutError} onSignOut={handleSignOut} />
+            <NavigationMenuContent auth={auth} links={links} pathname={pathname} signingOut={signingOut} signOutError={signOutError} onNotifications={() => setNotificationsOpen(true)} onSignOut={handleSignOut} />
           </DropdownMenu>
+          {auth ? <NotificationSettings userId={auth.user_id} open={notificationsOpen} onOpenChange={setNotificationsOpen} menuButton={menuRef} /> : null}
         </div>
       </div>
     </header>
@@ -138,6 +145,7 @@ function NavigationMenuContent({
   pathname,
   signingOut,
   signOutError,
+  onNotifications,
   onSignOut
 }: {
   auth: SavedPerson | null;
@@ -145,6 +153,7 @@ function NavigationMenuContent({
   pathname: string | null;
   signingOut: boolean;
   signOutError: string | null;
+  onNotifications: () => void;
   onSignOut: () => Promise<void>;
 }) {
   return (
@@ -186,6 +195,7 @@ function NavigationMenuContent({
         <>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
+            <DropdownMenuItem onClick={onNotifications}><BellIcon />Notifications</DropdownMenuItem>
             <DropdownMenuItem variant="destructive" disabled={signingOut} closeOnClick={false} onClick={() => void onSignOut()}>
               {signingOut ? <Spinner /> : <LogOutIcon />}
               Sign out

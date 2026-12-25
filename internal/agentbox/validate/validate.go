@@ -12,6 +12,7 @@ import (
 const (
 	maxThreadTitleCharacters    = 200
 	maxIdempotencyKeyCharacters = 200
+	maxDeviceLabelCharacters    = 60
 )
 
 func CreateThreadTitle(title string) error {
@@ -37,6 +38,16 @@ func IdempotencyKey(key string) error {
 	}
 	if utf8.RuneCountInString(key) > maxIdempotencyKeyCharacters {
 		return types.InvalidArgument("idempotency key must be at most " + strconv.Itoa(maxIdempotencyKeyCharacters) + " characters. Use a UUID.")
+	}
+	return nil
+}
+
+func DeviceLabel(label string) error {
+	if err := storableText("label", label); err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(label) > maxDeviceLabelCharacters {
+		return types.InvalidArgument("label must be at most " + strconv.Itoa(maxDeviceLabelCharacters) + " characters.")
 	}
 	return nil
 }

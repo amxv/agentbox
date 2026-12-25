@@ -1,8 +1,10 @@
 package config
 
 import (
+	"crypto/ecdh"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"os"
@@ -86,6 +88,26 @@ func (c Config) OAuthSigningKey() []byte {
 	mac := hmac.New(sha256.New, []byte(c.R2SecretAccessKey))
 	mac.Write([]byte("agentbox oauth access token v1"))
 	return mac.Sum(nil)
+}
+
+// WebPushKeys derives the key pair that identifies this deployment to push
+// services, in the same way and for the same reasons as OAuthSigningKey. After
+// the R2 secret is replaced, each device subscribes again when it next opens
+// the dashboard.
+func (c Config) WebPushKeys() (private string, public string) {
+	if c.R2SecretAccessKey == "" {
+		return "", ""
+	}
+	for counter := byte(0); ; counter++ {
+		mac := hmac.New(sha256.New, []byte(c.R2SecretAccessKey))
+		mac.Write([]byte("agentbox web push vapid v1"))
+		mac.Write([]byte{counter})
+		// About one hash in four billion is not a valid P-256 key.
+		key, err := ecdh.P256().NewPrivateKey(mac.Sum(nil))
+		if err == nil {
+			return base64.RawURLEncoding.EncodeToString(key.Bytes()), base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes())
+		}
+	}
 }
 
 func (c Config) IsProduction() bool {

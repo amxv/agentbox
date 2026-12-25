@@ -12,6 +12,7 @@ import (
 	"agentbox/internal/agentbox/config"
 	"agentbox/internal/agentbox/db"
 	"agentbox/internal/agentbox/httpapi"
+	"agentbox/internal/agentbox/push"
 	"agentbox/internal/agentbox/service"
 )
 
@@ -39,6 +40,11 @@ func main() {
 	}
 
 	svc := service.New(opened, assetStore)
+	// Notifications link to the dashboard, so they need its address.
+	if origin, err := cfg.TrustedAppPublicURL(); err == nil && origin != "" {
+		privateKey, publicKey := cfg.WebPushKeys()
+		svc.SendNotificationsWith(push.NewSender(privateKey, publicKey, origin))
+	}
 	listen(httpapi.NewServer(cfg, svc))
 }
 

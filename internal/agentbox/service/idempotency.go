@@ -144,6 +144,9 @@ func (s *Service) createThreadOnce(ctx context.Context, auth types.AuthContext, 
 	}
 	if err == nil {
 		s.cleanUpInPassing(ctx)
+		for _, message := range created.Messages {
+			s.notifier.posted(ctx, created.Title, message)
+		}
 	}
 	return created, err
 }

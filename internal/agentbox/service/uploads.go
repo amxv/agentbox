@@ -69,6 +69,7 @@ func (s *Service) PostMessage(ctx context.Context, auth types.AuthContext, param
 		if err != nil {
 			return cleanupAndReturn(err)
 		}
+		s.notifier.posted(ctx, thread.Title, message)
 		return message, nil
 	}
 
@@ -94,6 +95,7 @@ func (s *Service) PostMessage(ctx context.Context, auth types.AuthContext, param
 		// deletes the recreated staging object without touching the final key.
 		_ = s.assets.DeleteAssetObject(ctx, upload.StorageKey)
 	}
+	s.notifier.posted(ctx, thread.Title, message)
 	return message, nil
 }
 
@@ -148,6 +150,7 @@ func (s *Service) PostMessageWithAsset(ctx context.Context, auth types.AuthConte
 	if err != nil {
 		return s.failedPost(ctx, auth, once, newAssets, err)
 	}
+	s.notifier.posted(ctx, thread.Title, message)
 	return message, nil
 }
 

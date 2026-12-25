@@ -2,6 +2,7 @@
 
 import { OfflineStore, type SavedCopy, type SavedPerson } from "@/lib/offline-store";
 import { deletePages, savePages } from "@/lib/saved-pages";
+import { startServiceWorker } from "./service-worker";
 
 /**
  * What this tab saves for reading without a connection, and for whom.
@@ -120,8 +121,7 @@ export async function setUpSavedPages() {
       for (const registration of await navigator.serviceWorker.getRegistrations()) await registration.unregister();
       return;
     }
-    await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
-    const { active } = await navigator.serviceWorker.ready;
+    const { active } = await startServiceWorker();
     if (!active || !await savesPages(active)) return;
     await savePages(pageStorage(), async () => {
       const userId = await confirmedReader();

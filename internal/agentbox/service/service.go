@@ -15,6 +15,7 @@ import (
 
 	"agentbox/internal/agentbox/assets"
 	"agentbox/internal/agentbox/oauth"
+	"agentbox/internal/agentbox/push"
 	"agentbox/internal/agentbox/types"
 )
 
@@ -50,6 +51,11 @@ type Repository interface {
 	UpdateReaderState(ctx context.Context, userID string, threadID string, change types.ReaderStateChange) (types.ReaderState, error)
 	MarkAllThreadsRead(ctx context.Context, userID string) error
 	SaveThreadDisplayPreference(ctx context.Context, userID string, threadID string, preference types.ThreadDisplayPreference) error
+	SavePushSubscription(ctx context.Context, subscription types.PushSubscription) error
+	DeletePushSubscription(ctx context.Context, userID string, endpoint string) error
+	ListPushSubscriptions(ctx context.Context, userID string) ([]types.PushSubscription, error)
+	ListPushSubscriptionsForPost(ctx context.Context, threadID string, exceptUserID string) ([]types.PushSubscription, error)
+	RecordPushOutcomes(ctx context.Context, outcomes []types.PushOutcome) error
 	GetMessage(ctx context.Context, userID string, messageID string) (*types.Message, error)
 	ListOwnerContentThreads(ctx context.Context, ownerUserID string, params types.OwnerContentListParams) ([]types.OwnerContentThreadSummary, error)
 	ListOwnerContentThreadsPage(ctx context.Context, ownerUserID string, params types.OwnerContentListParams) (types.OwnerContentThreadPage, error)
@@ -131,6 +137,8 @@ var sha256HexPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 type Service struct {
 	repo   Repository
 	assets assets.AssetStore
+	// notifier is nil when this deployment sends no notifications.
+	notifier *Notifier
 }
 
 // OwnerWebContext is intentionally opaque outside this package. It can be
@@ -143,6 +151,11 @@ type OwnerWebContext struct {
 
 func New(repo Repository, assetStore assets.AssetStore) *Service {
 	return &Service{repo: repo, assets: assetStore}
+}
+
+// SendNotificationsWith turns notifications on.
+func (s *Service) SendNotificationsWith(sender *push.Sender) {
+	s.notifier = &Notifier{repo: s.repo, sender: sender}
 }
 
 func (s *Service) ResolveOwnerWebContext(authContext types.AuthContext) (OwnerWebContext, error) {

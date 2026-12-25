@@ -7,6 +7,9 @@
  * keeps it on the device and opens the board, which puts it in a draft. Any
  * website can send something here, so nothing in this file may ever post it.
  *
+ * It shows notifications about new posts, and opens the post on a tap. Newer
+ * versions of Safari read the same message and do both by themselves.
+ *
  * It leaves everything else alone: /api/, signing in, OAuth, public share
  * pages and other sites. Thread text is not here but in IndexedDB.
  *
@@ -46,6 +49,24 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === SHARE_TARGET) event.respondWith(receiveShare(request));
 });
 
+self.addEventListener("push", (event) => {
+  // Safari already shows a message that it hands over like this.
+  if (event.notification) return;
+  let notification;
+  try {
+    ({ notification } = event.data.json());
+  } catch {
+    // Browsers expect every push to show something.
+  }
+  const { title = "Agentbox", body = "There is something new on the board.", navigate = BOARD_PAGE } = notification ?? {};
+  event.waitUntil(self.registration.showNotification(title, { body, icon: "/icons/agentbox-192.png", data: { navigate } }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openPage(new URL(event.notification.data?.navigate ?? BOARD_PAGE, self.location.origin)));
+});
+
 if (SAVED_PAGES) {
   // The page asks before it saves anything. No answer means that saving is off.
   self.addEventListener("message", (event) => {
@@ -80,6 +101,19 @@ async function receiveShare(request) {
     // The form is damaged, or the device is full.
   }
   return Response.redirect(`${self.location.origin}${BOARD_PAGE}?${SHARE_PARAM}=${result}`, 303);
+}
+
+/** Uses the window that is open already, if there is one. */
+async function openPage(url) {
+  if (url.origin !== self.location.origin) return;
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const shown = windows.find((each) => each.focused) ?? windows.find((each) => each.visibilityState === "visible") ?? windows[0];
+  try {
+    if (shown && await (await shown.focus()).navigate(url.href)) return;
+  } catch {
+    // It has closed since, or this worker doesn't control it.
+  }
+  await self.clients.openWindow(url.href);
 }
 
 async function networkFirst(request, savedAs) {

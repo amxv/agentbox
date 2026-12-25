@@ -124,3 +124,21 @@ func TestOAuthSigningKeyIsDerivedFromTheR2Secret(t *testing.T) {
 		t.Fatal("different secrets yield the same key")
 	}
 }
+
+func TestWebPushKeysAreDerivedFromTheR2Secret(t *testing.T) {
+	if private, public := (Config{}).WebPushKeys(); private != "" || public != "" {
+		t.Fatal("keys without a secret")
+	}
+	private, public := Config{R2SecretAccessKey: "secret-one"}.WebPushKeys()
+	// Every device is tied to this key. If it changes, all of them stop
+	// getting notifications until they next open the dashboard.
+	if public != "BMMDQgGbXCxSdkLkBqALqEEd2_rzcRiknNBEE38HmwXa8xUkY6cjl6drRHTyltqrqgwH5WK-5FzSWfLxnniEySI" {
+		t.Fatalf("public key = %s", public)
+	}
+	if again, _ := (Config{R2SecretAccessKey: "secret-one"}).WebPushKeys(); again != private {
+		t.Fatal("the key is not stable")
+	}
+	if other, _ := (Config{R2SecretAccessKey: "secret-two"}).WebPushKeys(); other == private {
+		t.Fatal("another secret gives the same key")
+	}
+}

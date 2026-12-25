@@ -61,6 +61,11 @@ func (s *Server) routes() []route {
 		{"GET /api/keys/{credential_id}/setup", s.keySetup},
 		{"POST /api/raycast-installations", s.createRaycastInstallation},
 
+		{"GET /api/push/config", s.pushConfig},
+		{"POST /api/push/subscriptions", s.savePushSubscription},
+		{"DELETE /api/push/subscriptions", s.deletePushSubscription},
+		{"POST /api/push/test", s.sendTestNotification},
+
 		// The MCP handler answers every method itself, because some assistants
 		// start with HEAD.
 		{"/api/mcp", s.mcpHandler().ServeHTTP},

@@ -22,10 +22,28 @@ export class FakeCaches {
   }
 }
 
-type FakeEvent = { request?: object; data?: unknown; ports?: object[]; respondWith?: (response: Promise<Response>) => void; waitUntil?: (work: Promise<unknown>) => void };
+type FakeEvent = { request?: object; data?: unknown; ports?: object[]; respondWith?: (response: Promise<Response>) => void; waitUntil?: (work: Promise<unknown>) => void; notification?: object };
+
+export type FakeWindow = { focused?: boolean; visibilityState?: string; controlled?: boolean; visited?: string[] };
 
 /** Runs the real service worker file against the fakes. */
-export function startWorker(caches: FakeCaches, server: { fetch: (input: string | { url: string }) => Promise<Response> }, edit = (source: string) => source) {
+export function startWorker(caches: FakeCaches, server: { fetch: (input: string | { url: string }) => Promise<Response> }, edit = (source: string) => source, windows: FakeWindow[] = []) {
+  const shown: { title: string; body?: string; data?: { navigate: string } }[] = [];
+  const opened: string[] = [];
+  const clientOf = (window: FakeWindow) => ({
+    ...window,
+    focus: async () => clientOf(window),
+    navigate: async (url: string) => {
+      if (window.controlled === false) throw new TypeError("This service worker is not the client's active service worker.");
+      (window.visited ??= []).push(url);
+      return {};
+    }
+  });
+  const settle = async (name: string, event: FakeEvent) => {
+    const work: Promise<unknown>[] = [];
+    dispatch(name, { ...event, waitUntil: (promise) => work.push(promise) });
+    await Promise.all(work);
+  };
   const listeners: { name: string; listener: (event: FakeEvent) => void }[] = [];
   const dispatch = (name: string, event: FakeEvent) => {
     for (const each of listeners) if (each.name === name) each.listener(event);
@@ -39,7 +57,12 @@ export function startWorker(caches: FakeCaches, server: { fetch: (input: string 
     fetch: server.fetch,
     self: {
       location: { origin: ORIGIN },
-      clients: { claim: async () => undefined },
+      clients: {
+        claim: async () => undefined,
+        matchAll: async () => windows.map(clientOf),
+        openWindow: async (url: string) => { opened.push(url); }
+      },
+      registration: { showNotification: async (title: string, options: object) => { shown.push({ title, ...options }); } },
       skipWaiting: async () => undefined,
       addEventListener: (name: string, listener: (event: FakeEvent) => void) => { listeners.push({ name, listener }); }
     }
@@ -59,10 +82,17 @@ export function startWorker(caches: FakeCaches, server: { fetch: (input: string 
       dispatch("fetch", { request, respondWith: (response) => { answer = response; } });
       return answer;
     },
-    async activate() {
-      const work: Promise<unknown>[] = [];
-      dispatch("activate", { waitUntil: (promise) => work.push(promise) });
-      await Promise.all(work);
+    activate: () => settle("activate", {}),
+    /** Delivers a message, and gives all notifications shown so far. */
+    async push(text: string | null, proposed?: object) {
+      await settle("push", { data: text === null ? null : { json: () => JSON.parse(text) }, notification: proposed });
+      return shown;
+    },
+    /** Taps a notification, and gives the windows opened so far. */
+    async tap(navigate?: string) {
+      let closed = false;
+      await settle("notificationclick", { notification: { data: navigate && { navigate }, close: () => { closed = true; } } });
+      return { closed, opened };
     },
     handles: (name: string) => listeners.some((each) => each.name === name)
   };

@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { SavedPerson } from "@/lib/offline-store";
 import { clearCache } from "./api-cache";
+import { keepNotifications } from "./notifications";
 import { clearShownThreads } from "./reader-state";
 import { awaitNewPerson, confirmPerson, recallPerson, setUpSavedPages } from "./saved-copies";
 import { fetchSession, type AuthContext } from "./session";
@@ -31,8 +32,8 @@ const PanelSessionContext = createContext<PanelSessionState | null>(null);
 
 /** How long to wait before asking again after a session check that got no answer. */
 const RETRY_INTERVAL_MS = 30_000;
-/** Saving the pages can wait until the first screen has its data. */
-const SAVE_PAGES_DELAY_MS = 1_500;
+/** What the service worker needs can wait until the first screen has its data. */
+const SERVICE_WORKER_DELAY_MS = 1_500;
 
 /** Kept for as long as the tab is open. Being signed out is not kept, because signing in doesn't reload the page. */
 let signedIn: SavedPerson | undefined;
@@ -102,7 +103,10 @@ export function PanelSessionProvider({ children }: { children: ReactNode }) {
   const userId = confirmed ? auth?.user_id : undefined;
   useEffect(() => {
     if (!userId) return;
-    const timer = window.setTimeout(() => { void setUpSavedPages(); }, SAVE_PAGES_DELAY_MS);
+    const timer = window.setTimeout(() => {
+      void setUpSavedPages();
+      void keepNotifications(userId);
+    }, SERVICE_WORKER_DELAY_MS);
     return () => window.clearTimeout(timer);
   }, [userId]);
 

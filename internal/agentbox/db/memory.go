@@ -50,11 +50,12 @@ type MemoryRepository struct {
 	ThreadDisplayPreferences map[string]types.ThreadDisplayPreference
 	// UnreadSince overrides, by user ID, the time from which messages count as
 	// unread. Without an entry it is the time the user was created.
-	UnreadSince      map[string]string
-	readerStates     map[string]memoryReaderState
-	idempotentWrites map[string]types.IdempotentWrite
-	Onboarding       []types.OnboardingState
-	RaycastSetupURLs map[string]string
+	UnreadSince       map[string]string
+	readerStates      map[string]memoryReaderState
+	idempotentWrites  map[string]types.IdempotentWrite
+	PushSubscriptions []types.PushSubscription
+	Onboarding        []types.OnboardingState
+	RaycastSetupURLs  map[string]string
 }
 
 type memoryOwnerSetupToken struct {

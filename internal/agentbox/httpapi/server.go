@@ -340,6 +340,8 @@ func statusForCode(code string) int {
 		return http.StatusTooManyRequests
 	case "INTERNAL_ERROR":
 		return http.StatusInternalServerError
+	case "NOTIFICATIONS_UNAVAILABLE":
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusBadRequest
 	}
