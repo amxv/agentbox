@@ -20,19 +20,19 @@ func (s *Server) threadDisplayPreference(w http.ResponseWriter, r *http.Request,
 	case http.MethodGet:
 		preference, err := s.service.GetThreadDisplayPreference(r.Context(), *authContext, threadID)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"preference": preference})
 	case http.MethodPatch:
 		var preference types.ThreadDisplayPreference
-		if err := parseJSONStrict(r, &preference); err != nil {
-			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+		if err := parseJSONStrict(w, r, &preference); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 		saved, err := s.service.SaveThreadDisplayPreference(r.Context(), *authContext, threadID, preference)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"preference": saved})

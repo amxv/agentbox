@@ -20,12 +20,12 @@ func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
 		}
 		pageRequest, err := ownerPageRequest(r)
 		if err != nil {
-			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		page, err := s.service.ListAPIKeysPage(r.Context(), *authContext, pageRequest)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		credentials := apiKeyResponses(page.Credentials)
@@ -40,8 +40,8 @@ func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
 			Purpose string   `json:"purpose"`
 			Scopes  []string `json:"scopes"`
 		}
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 		if strings.EqualFold(strings.TrimSpace(input.Purpose), "raycast") {
@@ -54,7 +54,7 @@ func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
 		}
 		key, err := s.service.CreateAPIKeyWithPurposeAndScopes(r.Context(), *authContext, input.Name, input.Purpose, scopes)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{
@@ -80,13 +80,13 @@ func (s *Server) raycastInstallations(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Label string `json:"label"`
 	}
-	if err := parseJSONStrict(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSONStrict(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	result, err := s.service.CreateRaycastInstallation(r.Context(), *authContext, input.Label, s.requestBaseURL(r))
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -105,7 +105,7 @@ func (s *Server) onboarding(w http.ResponseWriter, r *http.Request) {
 	}
 	state, err := s.service.GetOnboardingState(r.Context(), *authContext)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"onboarding": state})
@@ -121,7 +121,7 @@ func (s *Server) onboardingSkip(w http.ResponseWriter, r *http.Request) {
 	}
 	state, err := s.service.DismissOnboarding(r.Context(), *authContext)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"onboarding": state})
@@ -144,14 +144,14 @@ func (s *Server) onboardingConnector(w http.ResponseWriter, r *http.Request) {
 		Rotate bool `json:"rotate"`
 	}
 	if r.Body != nil && r.ContentLength != 0 {
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 	}
 	result, err := s.service.CreateOnboardingConnection(r.Context(), *authContext, connector, s.requestBaseURL(r), input.Rotate)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	response := map[string]any{
@@ -191,7 +191,7 @@ func (s *Server) key(w http.ResponseWriter, r *http.Request) {
 		}
 		setup, err := s.service.RaycastInstallationSetup(r.Context(), *authContext, credentialID, s.requestBaseURL(r))
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"raycast_setup": setup})
@@ -201,14 +201,14 @@ func (s *Server) key(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		err := s.service.RevokeAPIKeyByID(r.Context(), *authContext, credentialID)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"revoked": credentialID})
 	case http.MethodPatch:
 		rotated, setup, err := s.service.RotateAPIKeyByID(r.Context(), *authContext, credentialID, s.requestBaseURL(r))
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"credential": apiKeyResponse(rotated), "raycast_setup": setup})

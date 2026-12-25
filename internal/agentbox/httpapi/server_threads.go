@@ -45,7 +45,7 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 				Cursor:       cursor,
 			})
 			if err != nil {
-				writeServiceError(w, err)
+				writeServiceError(w, r, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, page)
@@ -58,7 +58,7 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 			Cursor:  cursor,
 		})
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, page)
@@ -72,14 +72,14 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 			InitialMessage  *string `json:"initial_message"`
 			BodyContentType *string `json:"body_content_type"`
 		}
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 		if input.InitialMessage != nil {
 			thread, message, err := s.service.CreateThreadWithMessage(r.Context(), *authContext, input.Title, *input.InitialMessage, input.BodyContentType)
 			if err != nil {
-				writeServiceError(w, err)
+				writeServiceError(w, r, err)
 				return
 			}
 			writeJSON(w, http.StatusCreated, map[string]any{"thread": thread, "message": message})
@@ -87,7 +87,7 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 		}
 		thread, err := s.service.CreateThread(r.Context(), *authContext, input.Title)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"thread": thread})
@@ -143,19 +143,19 @@ func (s *Server) threadVisibility(w http.ResponseWriter, r *http.Request, thread
 	case http.MethodGet:
 		visibility, err := s.service.ManageThreadVisibility(r.Context(), *authContext, threadID, s.requestBaseURL(r), types.ManageThreadVisibilityInput{})
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"visibility": visibility})
 	case http.MethodPatch:
 		var input types.ManageThreadVisibilityInput
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 		visibility, err := s.service.ManageThreadVisibility(r.Context(), *authContext, threadID, s.requestBaseURL(r), input)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"visibility": visibility})
@@ -174,7 +174,7 @@ func (s *Server) publicThreadSubroutes(w http.ResponseWriter, r *http.Request) {
 		}
 		thread, err := s.service.GetPublicThread(r.Context(), parts[0])
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"thread": thread})
@@ -194,11 +194,11 @@ func (s *Server) publicThreadSubroutes(w http.ResponseWriter, r *http.Request) {
 		switch parts[3] {
 		case "download":
 			downloadURL, err := s.service.PublicAssetDownloadURL(r.Context(), parts[0], parts[2])
-			writeAssetResolution(w, map[string]any{"asset_id": parts[2]}, "download_url", downloadURL, err)
+			writeAssetResolution(w, r, map[string]any{"asset_id": parts[2]}, "download_url", downloadURL, err)
 			return
 		case "preview":
 			previewURL, err := s.service.PublicAssetPreviewURL(r.Context(), parts[0], parts[2])
-			writeAssetResolution(w, map[string]any{"asset_id": parts[2]}, "preview_url", previewURL, err)
+			writeAssetResolution(w, r, map[string]any{"asset_id": parts[2]}, "preview_url", previewURL, err)
 			return
 		}
 	}
@@ -215,7 +215,7 @@ func (s *Server) getThread(w http.ResponseWriter, r *http.Request, threadID stri
 	}
 	thread, err := s.service.GetThread(r.Context(), *authContext, threadID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"thread": thread})
@@ -236,7 +236,7 @@ func (s *Server) messageSubroutes(w http.ResponseWriter, r *http.Request) {
 	}
 	message, err := s.service.GetMessage(r.Context(), *authContext, messageID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"message": message})
@@ -253,13 +253,13 @@ func (s *Server) createUploadIntents(w http.ResponseWriter, r *http.Request, thr
 	var input struct {
 		Files []types.UploadIntentFile `json:"files"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	uploads, err := s.service.CreatePresignedUploads(r.Context(), *authContext, threadID, input.Files)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"uploads": safeUploadIntentResponses(uploads)})
@@ -285,8 +285,8 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request, threadID st
 		UploadedAssets  []types.UploadedAssetReference `json:"uploaded_assets"`
 		UploadIDs       []string                       `json:"upload_ids"`
 	}
-	if err := parseJSONStrict(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSONStrict(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	body := ""
@@ -303,7 +303,7 @@ func (s *Server) postMessage(w http.ResponseWriter, r *http.Request, threadID st
 		UploadedAssets:  input.UploadedAssets,
 	})
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
@@ -316,7 +316,12 @@ func (s *Server) postMessageMultipart(w http.ResponseWriter, r *http.Request, au
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit+1_048_576)
 	if err := r.ParseMultipartForm(limit); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeServiceError(w, r, fileTooLarge(limit))
+			return
+		}
+		writeServiceError(w, r, types.InvalidArgument("Expected a valid multipart/form-data body."))
 		return
 	}
 	body := r.FormValue("body")
@@ -332,11 +337,11 @@ func (s *Server) postMessageMultipart(w http.ResponseWriter, r *http.Request, au
 		defer file.Close()
 		bytes, err = io.ReadAll(io.LimitReader(file, limit+1))
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		if int64(len(bytes)) > limit {
-			writeError(w, http.StatusBadRequest, "File is too large. Max size is "+strconv.FormatInt(limit, 10)+" bytes.")
+			writeServiceError(w, r, fileTooLarge(limit))
 			return
 		}
 		fileName = header.Filename
@@ -348,7 +353,7 @@ func (s *Server) postMessageMultipart(w http.ResponseWriter, r *http.Request, au
 			}
 		}
 	} else if !errors.Is(err, http.ErrMissingFile) {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeServiceError(w, r, err)
 		return
 	}
 	message, err := s.service.PostMessageWithAsset(r.Context(), *authContext, service.PostMessageWithAssetParams{
@@ -360,10 +365,14 @@ func (s *Server) postMessageMultipart(w http.ResponseWriter, r *http.Request, au
 		MimeType:        mimeType,
 	})
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"message": message})
+}
+
+func fileTooLarge(limit int64) error {
+	return types.CodedError{Code: "PAYLOAD_TOO_LARGE", Message: "File is too large. Max size is " + strconv.FormatInt(limit, 10) + " bytes."}
 }
 
 func (s *Server) assetSubroutes(w http.ResponseWriter, r *http.Request) {
@@ -382,7 +391,7 @@ func (s *Server) assetSubroutes(w http.ResponseWriter, r *http.Request) {
 	}
 	asset, err := s.service.GetAsset(r.Context(), *authContext, assetID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	if asset == nil {
@@ -406,7 +415,7 @@ func (s *Server) assetSubroutes(w http.ResponseWriter, r *http.Request) {
 		"size_bytes": asset.SizeBytes,
 		"expires_in": safeExpires,
 	}
-	writeAssetResolution(w, payload, urlField, signedURL, err)
+	writeAssetResolution(w, r, payload, urlField, signedURL, err)
 }
 
 func (s *Server) threadView(w http.ResponseWriter, r *http.Request, threadID string) {
@@ -423,7 +432,7 @@ func (s *Server) threadView(w http.ResponseWriter, r *http.Request, threadID str
 	}
 	thread, err := s.service.GetThread(r.Context(), *authContext, threadID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	viewer := withViewerAssetPaths(thread)
@@ -472,7 +481,7 @@ func (s *Server) mcpHandler() http.Handler {
 			authContext, err = s.service.AuthenticateAPIKey(r.Context(), secret)
 		}
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		if authContext == nil {

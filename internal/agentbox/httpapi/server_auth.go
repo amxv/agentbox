@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"agentbox/internal/agentbox/service"
@@ -17,13 +16,13 @@ func (s *Server) authInvitationInspect(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		Token string `json:"token"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	inspection, err := s.service.InspectSignupInvitation(r.Context(), input.Token)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, inspection)
@@ -39,13 +38,13 @@ func (s *Server) authInvitationRegister(w http.ResponseWriter, r *http.Request) 
 		DisplayName string `json:"display_name"`
 		Password    string `json:"password"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	authContext, sessionSecret, user, err := s.service.RegisterWithSignupInvitation(r.Context(), input.Token, input.Email, input.DisplayName, input.Password)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	s.setSessionCookie(w, sessionSecret)
@@ -67,8 +66,8 @@ func (s *Server) adminOwnerSetupToken(w http.ResponseWriter, r *http.Request) {
 		ExpiresInMinutes int `json:"expires_in_minutes"`
 	}
 	if r.Body != nil && r.ContentLength != 0 {
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 	}
@@ -79,7 +78,7 @@ func (s *Server) adminOwnerSetupToken(w http.ResponseWriter, r *http.Request) {
 	ttl := time.Duration(input.ExpiresInMinutes) * time.Minute
 	result, err := s.service.IssueOwnerSetupToken(r.Context(), ttl)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	setupPath := "/owner/setup?token=" + url.QueryEscape(result.Token)
@@ -105,13 +104,13 @@ func (s *Server) authOwnerSetup(w http.ResponseWriter, r *http.Request) {
 		DisplayName string `json:"display_name"`
 		Password    string `json:"password"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	authContext, sessionSecret, owner, err := s.service.CompleteOwnerSetup(r.Context(), input.Token, input.Email, input.DisplayName, input.Password)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	s.setSessionCookie(w, sessionSecret)
@@ -129,19 +128,17 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	authContext, secret, err := s.service.Login(r.Context(), "", input.Email, input.Password)
 	if err != nil {
-		status := http.StatusInternalServerError
-		message := err.Error()
-		if errors.Is(err, service.ErrInvalidLogin) || strings.Contains(err.Error(), "Multiple users") {
-			status = http.StatusUnauthorized
-			message = service.ErrInvalidLogin.Error()
+		if errors.Is(err, service.ErrInvalidLogin) {
+			writeError(w, http.StatusUnauthorized, service.ErrInvalidLogin.Error())
+			return
 		}
-		writeError(w, status, message)
+		writeServiceError(w, r, err)
 		return
 	}
 	s.setSessionCookie(w, secret)
@@ -154,7 +151,7 @@ func (s *Server) authLogout(w http.ResponseWriter, r *http.Request) {
 	}
 	if secret := s.sessionSecretFromRequest(r); secret != "" {
 		if err := s.service.LogoutSession(r.Context(), secret); err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 	}
@@ -185,13 +182,13 @@ func (s *Server) authCLIAuthorize(w http.ResponseWriter, r *http.Request) {
 		State       string `json:"state"`
 		RedirectURI string `json:"redirect_uri"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	result, err := s.service.AuthorizeCLILogin(r.Context(), *authContext, input.State, input.RedirectURI)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -210,13 +207,13 @@ func (s *Server) authCLIExchange(w http.ResponseWriter, r *http.Request) {
 		RedirectURI string `json:"redirect_uri"`
 		KeyName     string `json:"key_name"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	result, err := s.service.ExchangeCLILogin(r.Context(), input.Code, input.State, input.RedirectURI, input.KeyName)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

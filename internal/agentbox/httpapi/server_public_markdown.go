@@ -15,13 +15,13 @@ import (
 func (s *Server) publicThreadMarkdown(w http.ResponseWriter, r *http.Request, token string) {
 	thread, err := s.service.GetPublicThread(r.Context(), token)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 
 	markdown, err := s.renderPublicThreadMarkdown(r, token, thread)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 

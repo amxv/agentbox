@@ -45,7 +45,7 @@ func (f *FakeStore) UploadAssetBytes(_ context.Context, params UploadBytesParams
 	}
 	if int64(len(params.Bytes)) > limit {
 		f.mutex.Unlock()
-		return types.NewAsset{}, errTooLarge(limit)
+		return types.NewAsset{}, errFileTooLarge(limit)
 	}
 	fileName := SanitizeFilename(params.FileName)
 	digest := sha256.Sum256(params.Bytes)
@@ -162,7 +162,7 @@ func (f *FakeStore) copyObject(_ context.Context, request copyObjectRequest) (Ob
 		return ObjectMetadata{}, fmtObjectNotFound(request.SourceBucket, request.SourceKey)
 	}
 	if request.ExpectedETag != "" && normalizeETag(request.ExpectedETag) != source.ETag {
-		return ObjectMetadata{}, errors.New("source ETag changed before copy")
+		return ObjectMetadata{}, errors.Join(ErrObjectChanged, errors.New("source ETag changed before copy"))
 	}
 	f.ensureBucket(request.DestinationBucket)
 	f.ensureByteBucket(request.DestinationBucket)
@@ -185,7 +185,7 @@ func (f *FakeStore) CreatePresignedAssetUploadURL(_ context.Context, params Pres
 		limit = 25 * 1024 * 1024
 	}
 	if params.SizeBytes > limit {
-		return types.PresignedUpload{}, errTooLarge(limit)
+		return types.PresignedUpload{}, errFileTooLarge(limit)
 	}
 	digestHex, _, err := normalizeSHA256(params.SHA256)
 	if err != nil {
@@ -365,18 +365,6 @@ func (f *FakeStore) UploadChatGPTFile(ctx context.Context, userID string, thread
 		FileName:    fileName,
 		MimeType:    file.MimeType,
 	})
-}
-
-func errTooLarge(limit int64) error {
-	return &tooLargeError{limit: limit}
-}
-
-type tooLargeError struct {
-	limit int64
-}
-
-func (e *tooLargeError) Error() string {
-	return "File is too large. Max size is " + strconv.FormatInt(e.limit, 10) + " bytes."
 }
 
 func (f *FakeStore) ensureBucket(bucket string) {

@@ -75,6 +75,10 @@ type AssetStore interface {
 
 var ErrObjectChanged = errors.New("asset object changed")
 
+func errFileTooLarge(limit int64) error {
+	return agenttypes.InvalidArgument(fmt.Sprintf("File is too large. Max size is %d bytes.", limit))
+}
+
 func (s *R2Store) headObject(ctx context.Context, bucket string, key string) (ObjectMetadata, error) {
 	if strings.TrimSpace(bucket) == "" {
 		return ObjectMetadata{}, errors.New("R2 bucket is required")
@@ -115,6 +119,12 @@ func (s *R2Store) copyObject(ctx context.Context, request copyObjectRequest) (Ob
 		input.CopySourceIfMatch = aws.String(`"` + normalizeETag(request.ExpectedETag) + `"`)
 	}
 	if _, err := s.client.CopyObject(ctx, input); err != nil {
+		if isObjectNotFound(err) {
+			return ObjectMetadata{}, fmt.Errorf("%w: r2://%s/%s", ErrObjectNotFound, request.SourceBucket, request.SourceKey)
+		}
+		if isObjectChanged(err) {
+			return ObjectMetadata{}, fmt.Errorf("%w: r2://%s/%s", ErrObjectChanged, request.SourceBucket, request.SourceKey)
+		}
 		return ObjectMetadata{}, err
 	}
 	return s.headObject(ctx, request.DestinationBucket, request.DestinationKey)
@@ -164,7 +174,7 @@ func NewR2Store(ctx context.Context, cfg config.Config) (*R2Store, error) {
 
 func (s *R2Store) UploadAssetBytes(ctx context.Context, params UploadBytesParams) (agenttypes.NewAsset, error) {
 	if int64(len(params.Bytes)) > s.cfg.MaxFileSizeBytes {
-		return agenttypes.NewAsset{}, fmt.Errorf("File is too large. Max size is %d bytes.", s.cfg.MaxFileSizeBytes)
+		return agenttypes.NewAsset{}, errFileTooLarge(s.cfg.MaxFileSizeBytes)
 	}
 	if s.cfg.R2Bucket == "" {
 		return agenttypes.NewAsset{}, errors.New("R2_BUCKET is required for asset uploads.")
@@ -208,7 +218,7 @@ func (s *R2Store) CreatePresignedAssetUploadURL(ctx context.Context, params Pres
 		return agenttypes.PresignedUpload{}, errors.New("R2_BUCKET is required for asset uploads.")
 	}
 	if params.SizeBytes > s.cfg.MaxFileSizeBytes {
-		return agenttypes.PresignedUpload{}, fmt.Errorf("File is too large. Max size is %d bytes.", s.cfg.MaxFileSizeBytes)
+		return agenttypes.PresignedUpload{}, errFileTooLarge(s.cfg.MaxFileSizeBytes)
 	}
 	digestHex, digestBase64, err := normalizeSHA256(params.SHA256)
 	if err != nil {
@@ -483,16 +493,18 @@ func NormalizeChatGPTFileInput(input ChatGPTFileInput) (ChatGPTFileInput, error)
 	input.DownloadURL = strings.TrimSpace(input.DownloadURL)
 	input.FileID = strings.TrimSpace(input.FileID)
 	if input.DownloadURL == "" || input.FileID == "" {
-		return ChatGPTFileInput{}, errors.New("download_url and file_id are required")
+		return ChatGPTFileInput{}, agenttypes.InvalidArgument("download_url and file_id are required.")
 	}
 	parsed, err := url.Parse(input.DownloadURL)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil {
-		return ChatGPTFileInput{}, errors.New("download_url must be an absolute HTTP or HTTPS URL without embedded credentials")
+		return ChatGPTFileInput{}, agenttypes.InvalidArgument("download_url must be an absolute HTTP or HTTPS URL without embedded credentials.")
 	}
 	if input.MimeType != nil {
 		value := strings.TrimSpace(*input.MimeType)
 		if value == "" {
 			input.MimeType = nil
+		} else if !validHeaderValue(value) {
+			return ChatGPTFileInput{}, agenttypes.InvalidArgument("mime_type contains characters that are not allowed.")
 		} else {
 			input.MimeType = &value
 		}
@@ -508,6 +520,17 @@ func NormalizeChatGPTFileInput(input ChatGPTFileInput) (ChatGPTFileInput, error)
 	return input, nil
 }
 
+// validHeaderValue reports whether storage accepts value as a content type
+// header.
+func validHeaderValue(value string) bool {
+	for _, character := range value {
+		if character < ' ' || character > '~' {
+			return false
+		}
+	}
+	return true
+}
+
 func defaultString(value string, fallback string) string {
 	if value == "" {
 		return fallback
@@ -519,7 +542,7 @@ func normalizeSHA256(value string) (string, string, error) {
 	value = strings.ToLower(strings.TrimSpace(value))
 	decoded, err := hex.DecodeString(value)
 	if err != nil || len(decoded) != sha256.Size {
-		return "", "", errors.New("sha256 must be exactly 64 hexadecimal characters")
+		return "", "", agenttypes.InvalidArgument("sha256 must be exactly 64 hexadecimal characters.")
 	}
 	return value, base64.StdEncoding.EncodeToString(decoded), nil
 }

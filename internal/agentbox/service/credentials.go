@@ -22,7 +22,7 @@ func (s *Service) CreateAPIKeyWithPurposeAndScopes(ctx context.Context, auth typ
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return types.APIKey{}, errors.New("API key name is required.")
+		return types.APIKey{}, types.InvalidArgument("API key name is required.")
 	}
 	secret, err := generateSecret()
 	if err != nil {

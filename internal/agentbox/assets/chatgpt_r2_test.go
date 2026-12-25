@@ -134,3 +134,17 @@ func TestR2StoreChatGPTFetchFailureWritesNoObject(t *testing.T) {
 		t.Fatalf("fetch failure issued %d R2 requests", requests)
 	}
 }
+
+func TestR2CopyReportsAReplacedOrMissingSource(t *testing.T) {
+	for code, want := range map[string]error{"PreconditionFailed": ErrObjectChanged, "NoSuchKey": ErrObjectNotFound} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusPreconditionFailed)
+			_, _ = io.WriteString(w, "<Error><Code>"+code+"</Code><Message>no</Message></Error>")
+		}))
+		store := &R2Store{cfg: config.Config{R2Bucket: "agentbox-assets"}, client: testS3Client(server)}
+		if _, err := store.CopyAssetObject(t.Context(), "staging", "final", "etag"); !errors.Is(err, want) {
+			t.Errorf("%s: copy error = %v, want %v", code, err, want)
+		}
+		server.Close()
+	}
+}

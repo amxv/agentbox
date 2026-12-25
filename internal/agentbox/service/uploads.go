@@ -28,6 +28,9 @@ func (s *Service) PostMessage(ctx context.Context, auth types.AuthContext, param
 	if err := validate.PostMessage(params.ThreadID); err != nil {
 		return types.Message{}, err
 	}
+	if err := validate.MessageBody(params.Body); err != nil {
+		return types.Message{}, err
+	}
 	thread, err := s.repo.GetThread(ctx, auth.UserID, params.ThreadID)
 	if err != nil {
 		return types.Message{}, err
@@ -95,6 +98,9 @@ func (s *Service) PostMessageWithAsset(ctx context.Context, auth types.AuthConte
 		}
 	}
 	if err := validate.PostMessage(params.ThreadID); err != nil {
+		return types.Message{}, err
+	}
+	if err := validate.MessageBody(params.Body); err != nil {
 		return types.Message{}, err
 	}
 	thread, err := s.repo.GetThread(ctx, auth.UserID, params.ThreadID)
@@ -292,6 +298,9 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 			return fail(CodedError{Code: "UPLOAD_METADATA_MISMATCH", Message: "Uploaded staging object has no stable ETag for conditional promotion."}, true)
 		}
 		finalMetadata, err := s.assets.CopyAssetObject(ctx, upload.StorageKey, upload.FinalStorageKey, metadata.ETag)
+		if errors.Is(err, assets.ErrObjectChanged) || errors.Is(err, assets.ErrObjectNotFound) {
+			return fail(CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "The uploaded file was replaced or removed while it was being attached. Upload it again.", Err: err}, false)
+		}
 		if err != nil {
 			return fail(fmt.Errorf("promote staging upload %s: %w", upload.ID, err), false)
 		}

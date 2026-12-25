@@ -20,12 +20,12 @@ func (s *Server) ownerInvitations(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		pageRequest, err := ownerPageRequest(r)
 		if err != nil {
-			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		page, err := s.service.ListSignupInvitationsPage(r.Context(), *authContext, pageRequest)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, page)
@@ -35,8 +35,8 @@ func (s *Server) ownerInvitations(w http.ResponseWriter, r *http.Request) {
 			TeamIDs          []string `json:"team_ids"`
 		}
 		if r.Body != nil && r.ContentLength != 0 {
-			if err := parseJSON(r, &input); err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
+			if err := parseJSON(w, r, &input); err != nil {
+				writeServiceError(w, r, err)
 				return
 			}
 		}
@@ -50,7 +50,7 @@ func (s *Server) ownerInvitations(w http.ResponseWriter, r *http.Request) {
 		}
 		result, err := s.service.CreateSignupInvitation(r.Context(), *authContext, time.Duration(input.ExpiresInMinutes)*time.Minute, input.TeamIDs...)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		signupPath := "/signup?token=" + url.QueryEscape(result.Token)
@@ -83,7 +83,7 @@ func (s *Server) adminUploadCleanup(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.service.CleanupPendingUploads(r.Context(), limit)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -103,7 +103,7 @@ func (s *Server) ownerInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.service.RevokeSignupInvitation(r.Context(), *authContext, invitationID); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": invitationID})
@@ -119,12 +119,12 @@ func (s *Server) ownerUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	pageRequest, err := ownerPageRequest(r)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+		writeServiceError(w, r, err)
 		return
 	}
 	page, err := s.service.ListUsersPage(r.Context(), *authContext, pageRequest)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -140,12 +140,12 @@ func (s *Server) ownerCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	pageRequest, err := ownerPageRequest(r)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+		writeServiceError(w, r, err)
 		return
 	}
 	page, err := s.service.ListOwnerAPIKeysPage(r.Context(), *authContext, pageRequest)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -165,7 +165,7 @@ func (s *Server) ownerCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.service.RevokeOwnerAPIKey(r.Context(), *authContext, credentialID); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": credentialID})
@@ -181,7 +181,7 @@ func (s *Server) ownerContentThreads(w http.ResponseWriter, r *http.Request) {
 	}
 	pageRequest, err := ownerPageRequest(r)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+		writeServiceError(w, r, err)
 		return
 	}
 	page, err := s.service.ListOwnerContentThreadsPage(r.Context(), ownerContext, types.OwnerContentListParams{
@@ -189,7 +189,7 @@ func (s *Server) ownerContentThreads(w http.ResponseWriter, r *http.Request) {
 		UserID: strings.TrimSpace(r.URL.Query().Get("user_id")), TeamRef: strings.TrimSpace(r.URL.Query().Get("team")),
 	})
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -205,7 +205,7 @@ func (s *Server) ownerContentSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	pageRequest, err := ownerPageRequest(r)
 	if err != nil {
-		writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+		writeServiceError(w, r, err)
 		return
 	}
 	page, err := s.service.SearchOwnerContentThreadsPage(r.Context(), ownerContext, types.OwnerContentSearchParams{
@@ -213,7 +213,7 @@ func (s *Server) ownerContentSearch(w http.ResponseWriter, r *http.Request) {
 		UserID: strings.TrimSpace(r.URL.Query().Get("user_id")), TeamRef: strings.TrimSpace(r.URL.Query().Get("team")),
 	})
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, page)
@@ -234,7 +234,7 @@ func (s *Server) ownerContentThread(w http.ResponseWriter, r *http.Request) {
 	}
 	thread, err := s.service.GetOwnerContentThread(r.Context(), ownerContext, threadID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	viewer := withOwnerContentAssetPaths(thread)
@@ -269,7 +269,7 @@ func (s *Server) ownerContentAsset(w http.ResponseWriter, r *http.Request) {
 		"asset_id":   assetID,
 		"expires_in": safeExpires,
 	}
-	writeAssetResolution(w, payload, urlField, signedURL, err)
+	writeAssetResolution(w, r, payload, urlField, signedURL, err)
 }
 
 func (s *Server) ownerTeams(w http.ResponseWriter, r *http.Request) {
@@ -281,12 +281,12 @@ func (s *Server) ownerTeams(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		pageRequest, err := ownerPageRequest(r)
 		if err != nil {
-			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		page, err := s.service.ListOwnerTeamsPage(r.Context(), *authContext, pageRequest)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, page)
@@ -295,13 +295,13 @@ func (s *Server) ownerTeams(w http.ResponseWriter, r *http.Request) {
 			Slug string `json:"slug"`
 			Name string `json:"name"`
 		}
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 		team, err := s.service.CreateTeam(r.Context(), *authContext, input.Slug, input.Name)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, map[string]any{"team": team})
@@ -324,13 +324,13 @@ func (s *Server) ownerTeam(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			Name string `json:"name"`
 		}
-		if err := parseJSON(r, &input); err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+		if err := parseJSON(w, r, &input); err != nil {
+			writeServiceError(w, r, err)
 			return
 		}
 		team, err := s.service.RenameTeam(r.Context(), *authContext, parts[0], input.Name)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"team": team})
@@ -342,12 +342,12 @@ func (s *Server) ownerTeam(w http.ResponseWriter, r *http.Request) {
 		}
 		pageRequest, err := ownerPageRequest(r)
 		if err != nil {
-			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		page, err := s.service.ListOwnerTeamMembersPage(r.Context(), *authContext, parts[0], pageRequest)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, page)
@@ -358,13 +358,13 @@ func (s *Server) ownerTeam(w http.ResponseWriter, r *http.Request) {
 		case http.MethodPut:
 			membership, err := s.service.AddTeamMember(r.Context(), *authContext, parts[0], parts[2])
 			if err != nil {
-				writeServiceError(w, err)
+				writeServiceError(w, r, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"membership": membership})
 		case http.MethodDelete:
 			if err := s.service.RemoveTeamMember(r.Context(), *authContext, parts[0], parts[2]); err != nil {
-				writeServiceError(w, err)
+				writeServiceError(w, r, err)
 				return
 			}
 			writeJSON(w, http.StatusOK, map[string]any{"removed": true})
@@ -386,7 +386,7 @@ func (s *Server) myTeams(w http.ResponseWriter, r *http.Request) {
 	}
 	teams, err := s.service.ListMyTeams(r.Context(), *authContext)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"teams": teams})
@@ -406,12 +406,12 @@ func (s *Server) ownerUserAction(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet && parts[1] == "teams" {
 		pageRequest, err := ownerPageRequest(r)
 		if err != nil {
-			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", err.Error())
+			writeServiceError(w, r, err)
 			return
 		}
 		page, err := s.service.ListOwnerUserTeamsPage(r.Context(), *authContext, parts[0], pageRequest)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, page)
@@ -435,14 +435,14 @@ func (s *Server) ownerUserAction(w http.ResponseWriter, r *http.Request) {
 			Limit int `json:"limit"`
 		}
 		if r.Body != nil && r.ContentLength != 0 {
-			if err := parseJSON(r, &input); err != nil {
-				writeError(w, http.StatusBadRequest, err.Error())
+			if err := parseJSON(w, r, &input); err != nil {
+				writeServiceError(w, r, err)
 				return
 			}
 		}
 		result, err := s.service.PurgeUserAttachments(r.Context(), *authContext, parts[0], input.Limit)
 		if err != nil {
-			writeServiceError(w, err)
+			writeServiceError(w, r, err)
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"purge": result})
@@ -453,7 +453,7 @@ func (s *Server) ownerUserAction(w http.ResponseWriter, r *http.Request) {
 	}
 	user, err := s.service.SetUserDisabled(r.Context(), *authContext, parts[0], disabled)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"user": user})

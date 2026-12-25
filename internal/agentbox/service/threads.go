@@ -136,6 +136,9 @@ func (s *Service) CreateThreadWithMessage(ctx context.Context, auth types.AuthCo
 	if err := validate.CreateThreadTitle(title); err != nil {
 		return types.Thread{}, types.Message{}, err
 	}
+	if err := validate.MessageBody(body); err != nil {
+		return types.Thread{}, types.Message{}, err
+	}
 	resolvedContentType, err := messageformat.Resolve(bodyContentType, body, "")
 	if err != nil {
 		return types.Thread{}, types.Message{}, err

@@ -1,10 +1,11 @@
 package messageformat
 
 import (
-	"errors"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"agentbox/internal/agentbox/types"
 )
 
 const (
@@ -14,7 +15,7 @@ const (
 )
 
 var (
-	ErrInvalidContentType = errors.New("body_content_type must be text/plain, text/markdown, or auto")
+	ErrInvalidContentType = types.InvalidArgument("body_content_type must be text/plain, text/markdown, or auto")
 
 	fencedCodeRE   = regexp.MustCompile("(?m)^```[\\s\\S]*```")
 	mermaidFenceRE = regexp.MustCompile("(?mi)^```mermaid\\b")

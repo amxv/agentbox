@@ -14,7 +14,7 @@ func (s *Server) threadActivity(w http.ResponseWriter, r *http.Request, threadID
 	}
 	updatedAt, err := s.service.GetThreadActivity(r.Context(), *authContext, threadID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
