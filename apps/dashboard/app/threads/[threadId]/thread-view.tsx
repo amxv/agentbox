@@ -13,7 +13,7 @@ import {
   ShieldAlertIcon
 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,7 +43,7 @@ import { loginPathForCurrentPage, threadViewPath } from "../../components/api-pa
 import { useThreadTitle } from "../../components/use-thread-title";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
-import { markThreadShown, updateReaderState, type ReaderState } from "../../components/reader-state";
+import { markThreadShown, shownPosition, updateReaderState, type ReaderState } from "../../components/reader-state";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
 import { usePanelSession } from "../../components/panel-session";
@@ -167,9 +167,19 @@ function scrollToPost(article: HTMLElement) {
   return stop;
 }
 
-function initiallyExpanded(thread: Thread | null | undefined, linkedMessageId: string | null) {
+/**
+ * The posts this person had not seen when the thread was opened. `shown` is
+ * how far this tab had shown it before, which a cached copy may not know yet.
+ */
+function unseenMessages(thread: Thread | null | undefined, shown: number) {
+  if (!thread?.reader?.unread_count) return [];
+  return thread.messages.slice(Math.max(thread.reader.last_read_position, shown));
+}
+
+function initiallyExpanded(thread: Thread | null | undefined, linkedMessageId: string | null, shown: number) {
   const expanded = new Set(linkedMessageId ? [linkedMessageId] : []);
   if (thread?.messages.length === 1) expanded.add(thread.messages[0].id);
+  for (const message of unseenMessages(thread, shown)) expanded.add(message.id);
   return expanded;
 }
 
@@ -179,11 +189,16 @@ export function ThreadView({ threadId }: { threadId: string }) {
   // A link to one post opens the thread there, with that post expanded.
   const linkedMessageId = useSearchParams().get("message");
   const [thread, setThread] = useState<Thread | null>(() => readCache<ThreadViewResponse>(threadViewPath(threadId))?.thread ?? null);
+  const [shownBefore] = useState(() => shownPosition(threadId));
   const [loading, setLoading] = useState(() => thread === null);
   const [error, setError] = useState<string | null>(null);
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread, linkedMessageId));
+  const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread, linkedMessageId, shownBefore));
+  // The "New since you last looked" line stays where it was when the thread
+  // opened. Until the server has answered, a cached copy decides.
+  const [firstUnseenId, setFirstUnseenId] = useState<string | undefined>(() => unseenMessages(thread, shownBefore)[0]?.id);
+  const [answered, setAnswered] = useState(false);
   const [scrollTarget, setScrollTarget] = useState<ScrollTarget | null>(() => linkedMessageId ? { messageId: linkedMessageId, focus: true } : null);
   const [openedLink, setOpenedLink] = useState(linkedMessageId);
   if (linkedMessageId !== openedLink) {
@@ -230,7 +245,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
           if (current.has(message.id)) next.add(message.id);
           else if (known && quiet && !previousIDs.has(message.id)) next.add(message.id);
         }
-        if (!known && nextThread.messages.length === 1) next.add(nextThread.messages[0].id);
+        if (!known) for (const id of initiallyExpanded(nextThread, null, shownBefore)) next.add(id);
         return next;
       });
     }
@@ -255,6 +270,7 @@ export function ThreadView({ threadId }: { threadId: string }) {
       const data = await fetchCached<ThreadViewResponse>(url, options.signal);
       if (options.signal?.aborted) return;
       apply(data.thread, options.quiet || Boolean(cached));
+      if (!options.quiet) setFirstUnseenId(unseenMessages(data.thread, shownBefore)[0]?.id);
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         router.replace(loginPathForCurrentPage());
@@ -264,9 +280,12 @@ export function ThreadView({ threadId }: { threadId: string }) {
         setError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      if (!options.quiet && !options.signal?.aborted) setLoading(false);
+      if (!options.quiet && !options.signal?.aborted) {
+        setLoading(false);
+        setAnswered(true);
+      }
     }
-  }, [router, threadId]);
+  }, [router, shownBefore, threadId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -369,7 +388,9 @@ export function ThreadView({ threadId }: { threadId: string }) {
   }, [thread]);
 
   // Opening a thread marks it read, up to the last message on screen. A tab in
-  // the background has not shown anything yet.
+  // the background has not shown anything yet. While a cached copy is on screen,
+  // wait for the server: its answer has to say how far was read before now.
+  // Leaving earlier counts as having seen the copy.
   const messagesShown = !loading && markdownPreview.ready && !error;
   useEffect(() => {
     if (!thread || !messagesShown) return;
@@ -378,10 +399,11 @@ export function ThreadView({ threadId }: { threadId: string }) {
     function markShown() {
       if (!document.hidden) markThreadShown(id, messages.length);
     }
+    if (!answered) return markShown;
     markShown();
     document.addEventListener("visibilitychange", markShown);
     return () => document.removeEventListener("visibilitychange", markShown);
-  }, [messagesShown, thread]);
+  }, [answered, messagesShown, thread]);
 
   async function toggleArchived() {
     if (!thread || archiving) return;
@@ -689,23 +711,25 @@ export function ThreadView({ threadId }: { threadId: string }) {
             const hasBody = message.body.trim() !== "";
             const single = thread.messages.length === 1;
             return (
-              <Collapsible
-                open={isExpanded}
-                onOpenChange={() => toggleMessage(message.id)}
-                key={message.id}
-                render={<article />}
-                id={message.id}
-                tabIndex={-1}
-                className={cn(
-                  "relative min-w-0 scroll-mt-[calc(76px+env(safe-area-inset-top))] outline-none sm:scroll-mt-[calc(88px+env(safe-area-inset-top))]",
-                  !single && [
-                    "pb-8 pl-6 sm:pb-12 sm:pl-8",
-                    "before:absolute before:top-[18px] before:-bottom-[14px] before:left-[3px] before:w-px before:bg-line-strong last:pb-0 last:before:hidden",
-                    "after:absolute after:top-[15px] after:left-0 after:size-[7px] after:rounded-full after:shadow-[0_0_0_5px_var(--background)]",
-                    isLatest ? "after:bg-signal" : "after:bg-foreground"
-                  ]
-                )}
-              >
+              <Fragment key={message.id}>
+                {/* Not above the first post: there is nothing older to set it apart from. */}
+                {index > 0 && message.id === firstUnseenId ? <NewPostsLine /> : null}
+                <Collapsible
+                  open={isExpanded}
+                  onOpenChange={() => toggleMessage(message.id)}
+                  render={<article />}
+                  id={message.id}
+                  tabIndex={-1}
+                  className={cn(
+                    "relative min-w-0 scroll-mt-[calc(76px+env(safe-area-inset-top))] outline-none sm:scroll-mt-[calc(88px+env(safe-area-inset-top))]",
+                    !single && [
+                      "pb-8 pl-6 sm:pb-12 sm:pl-8",
+                      "before:absolute before:top-[18px] before:-bottom-[14px] before:left-[3px] before:w-px before:bg-line-strong last:pb-0 last:before:hidden",
+                      "after:absolute after:top-[15px] after:left-0 after:size-[7px] after:rounded-full after:shadow-[0_0_0_5px_var(--background)]",
+                      isLatest ? "after:bg-signal" : "after:bg-foreground"
+                    ]
+                  )}
+                >
                   <div className="flex min-w-0 items-center gap-x-2">
                     <CollapsibleTrigger
                       render={<button type="button" className="group/trigger -ml-2 flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-1.5 pr-2 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-initial sm:rounded-full touch:min-h-11" />}
@@ -790,7 +814,8 @@ export function ThreadView({ threadId }: { threadId: string }) {
                       ) : null}
                     </div>
                   </CollapsibleContent>
-              </Collapsible>
+                </Collapsible>
+              </Fragment>
             );
           }) : null}
         </section>
@@ -799,6 +824,16 @@ export function ThreadView({ threadId }: { threadId: string }) {
         <AddPost key={threadId} threadId={threadId} onPosted={(messageId) => setScrollTarget({ messageId, focus: false })} />
       ) : null}
     </>
+  );
+}
+
+/** Sets the posts that are new to this person apart from the ones above. */
+function NewPostsLine() {
+  return (
+    <h2 className="relative mb-6 flex items-center gap-3 bg-background font-mono text-[11.5px] leading-5 tracking-[0.04em] text-signal uppercase sm:mb-8" data-new-posts>
+      New since you last looked
+      <span className="h-px flex-1 bg-signal/40" aria-hidden="true" />
+    </h2>
   );
 }
 

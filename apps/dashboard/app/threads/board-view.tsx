@@ -1,13 +1,12 @@
 "use client";
 
-import { InboxIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -23,9 +22,11 @@ import { fetchCached, prefetchCached, readCache, UnauthorizedError } from "../co
 import { threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
 import { attributionLabel } from "../components/attribution";
 import { usePanelSession } from "../components/panel-session";
-import { isThreadUnread, type ReaderState } from "../components/reader-state";
+import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } from "../components/reader-state";
 import { usePostDraft } from "../components/use-post-draft";
 import { NEW_THREAD_SLOT } from "@/lib/post-draft";
+import { previewLine } from "@/lib/preview-line";
+import { shortRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../components/busy-label";
 import { MonoValue, PanelEyebrow, PanelMain } from "../components/panel-shell";
@@ -38,6 +39,8 @@ type Thread = {
   created_by_user_display_name?: string;
   created_by_actor_name?: string;
   message_count?: number;
+  /** Start of the last message, on one line. Empty when that message has only files. */
+  last_message_preview?: string;
   reader?: ReaderState;
   visibility_summary: {
     owned_by_me: boolean;
@@ -55,7 +58,7 @@ type Team = {
   name: string;
 };
 
-type InboxFilter = "all" | "private" | "shared" | "public" | "archived" | `team:${string}`;
+type BoardFilter = "all" | "private" | "shared" | "public" | "archived" | `team:${string}`;
 
 type ThreadPageInfo = {
   limit: number;
@@ -69,7 +72,7 @@ const searchedPollIntervalMs = 60_000;
 const fullRefreshAfterInactiveMs = 15_000;
 const autoRefreshDedupMs = 1_000;
 
-function threadQuery(filter: InboxFilter, searchQuery: string, cursor?: string, limit = 50) {
+function threadQuery(filter: BoardFilter, searchQuery: string, cursor?: string, limit = 50) {
   const query = new URLSearchParams({ limit: String(limit) });
   if (filter.startsWith("team:")) {
     query.set("filter", "team");
@@ -86,7 +89,7 @@ type ThreadListResponse = { threads?: Thread[]; page?: ThreadPageInfo };
 type TeamsResponse = { teams?: Team[] };
 const TEAMS_PATH = "/api/me/teams";
 
-function threadsPath(filter: InboxFilter, searchQuery: string) {
+function threadsPath(filter: BoardFilter, searchQuery: string) {
   return `/api/threads?${threadQuery(filter, searchQuery).toString()}`;
 }
 
@@ -105,12 +108,12 @@ function threadVersion(thread?: Thread) {
   return thread ? `${thread.id}:${thread.updated_at}` : "";
 }
 
-function visibilityLabels(thread: Thread) {
-  const labels: string[] = [];
-  if (thread.visibility_summary.private) labels.push("Private");
-  for (const team of thread.visibility_summary.shared_teams) labels.push(team.name);
-  if (thread.visibility_summary.public) labels.push("Public");
-  return labels.length > 0 ? labels : [thread.visibility_summary.owned_by_me ? "Owned" : "Shared"];
+/** Who can open a thread besides its owner. Public is shown apart, because it means anyone. */
+function audienceLabel({ visibility_summary: summary }: Thread) {
+  if (summary.shared_teams.length > 0) return summary.shared_teams.map((team) => team.name).join(", ");
+  if (summary.private) return "Private";
+  if (summary.public) return "";
+  return summary.owned_by_me ? "Owned" : "Shared";
 }
 
 function formatDate(value: string) {
@@ -120,19 +123,38 @@ function formatDate(value: string) {
   });
 }
 
-export function InboxView() {
+/** The current time, renewed every minute and when a phone wakes the page up again. */
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const update = () => { if (!document.hidden) setNow(Date.now()); };
+    const timer = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+  return now;
+}
+
+export function BoardView() {
   const router = useRouter();
   const { loading: sessionLoading } = usePanelSession();
   const [threads, setThreads] = useState<Thread[]>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.threads ?? []);
   const [threadPage, setThreadPage] = useState<ThreadPageInfo>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.page ?? initialThreadPage);
   const [teams, setTeams] = useState<Team[]>(() => readCache<TeamsResponse>(TEAMS_PATH)?.teams ?? []);
-  const [activeFilter, setActiveFilter] = useState<InboxFilter>("all");
+  const [activeFilter, setActiveFilter] = useState<BoardFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [showCreateComposer, setShowCreateComposer] = useState(false);
   const [loading, setLoading] = useState(() => readCache<ThreadListResponse>(threadsPath("all", "")) === undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [markingRead, setMarkingRead] = useState(false);
+  const [markReadResult, setMarkReadResult] = useState<{ error?: string } | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const now = useNow();
   const requestGeneration = useRef(0);
   const latestThreadVersion = useRef("");
   const refreshInFlight = useRef<Promise<void> | null>(null);
@@ -202,7 +224,7 @@ export function InboxView() {
         setThreadPage(data.page ?? initialThreadPage);
       } catch (err) {
         if (err instanceof UnauthorizedError) router.replace("/login?next=/threads");
-        // Other failures are best-effort: keep the last good inbox visible.
+        // Other failures are best-effort: keep the last good list visible.
       } finally {
         refreshInFlight.current = null;
       }
@@ -325,7 +347,7 @@ export function InboxView() {
     }
   }
 
-  function selectFilter(filter: InboxFilter) {
+  function selectFilter(filter: BoardFilter) {
     if (filter === activeFilter) return;
     requestGeneration.current += 1;
     setLoadingMore(false);
@@ -349,43 +371,62 @@ export function InboxView() {
     setSearch(searchQuery);
   }
 
-  const latestUpdatedAt = useMemo(() => {
-    if (threads.length === 0) return null;
-    return threads.reduce((latest, thread) => {
-      const current = new Date(thread.updated_at).getTime();
-      return current > latest ? current : latest;
-    }, 0);
-  }, [threads]);
+  async function markAllRead() {
+    if (markingRead) return;
+    setMarkingRead(true);
+    setMarkReadResult(null);
+    try {
+      await markAllThreadsRead(threads);
+      setMarkReadResult({});
+      // The button is about to go, and the focus with it.
+      headingRef.current?.focus({ preventScroll: true });
+    } catch (err) {
+      if (err instanceof UnauthorizedError) router.replace("/login?next=/threads");
+      else setMarkReadResult({ error: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setMarkingRead(false);
+    }
+  }
 
+  // It covers every thread, so it is offered only where every thread is listed.
+  const canMarkAllRead = activeFilter === "all" && !submittedQuery && !loading && threads.some(isThreadUnread);
   const visibleCountLabel = `${threads.length}${threadPage.next_cursor ? "+" : ""} ${threads.length === 1 ? "thread" : "threads"}`;
 
   return (
-    <PanelMain className="gap-8 sm:gap-10">
-      <header className="panel-enter flex flex-col gap-5">
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-          <div className="flex min-w-0 flex-col gap-2.5">
+    <PanelMain className="gap-3 pt-2 sm:gap-6 sm:pt-7 lg:pt-8">
+      <header className="panel-enter flex flex-col gap-2.5 sm:gap-4">
+        <div className="flex items-center justify-between gap-x-3 sm:items-end sm:gap-x-6">
+          <div className="flex min-w-0 flex-col gap-2">
             {loading ? (
-              <Skeleton className="h-3 w-48" />
+              <Skeleton className="hidden h-3 w-24 sm:block" />
             ) : (
-              <PanelEyebrow>
-                {visibleCountLabel}
-                {latestUpdatedAt ? ` · Latest ${formatDate(new Date(latestUpdatedAt).toISOString())}` : ""}
-              </PanelEyebrow>
+              <PanelEyebrow className="hidden sm:block">{visibleCountLabel}</PanelEyebrow>
             )}
-            <h1 className="font-heading text-[1.85rem] leading-none font-normal tracking-[-0.03em] sm:text-[2.2rem]">Inbox</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="font-heading text-[1.6rem] leading-none font-normal tracking-[-0.03em] outline-none sm:text-[2.2rem]">Board</h1>
           </div>
-          <Button
-            variant={showCreateComposer ? "outline" : "default"}
-            type="button"
-            aria-expanded={showCreateComposer}
-            onClick={() => setShowCreateComposer((value) => !value)}
-          >
-            {showCreateComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
-            {showCreateComposer ? "Close" : "New thread"}
-          </Button>
+          <div className="flex items-center gap-1 sm:gap-2">
+            {canMarkAllRead ? (
+              <Button variant="ghost" type="button" className="px-2.5 text-[13px] sm:px-4 sm:text-sm" disabled={markingRead} onClick={() => void markAllRead()}>
+                <BusyLabel busy={markingRead}>
+                  <CheckCheckIcon data-icon="inline-start" className="hidden min-[360px]:block" />
+                  Mark all as read
+                </BusyLabel>
+              </Button>
+            ) : null}
+            <Button
+              variant={showCreateComposer ? "outline" : "default"}
+              type="button"
+              aria-expanded={showCreateComposer}
+              onClick={() => setShowCreateComposer((value) => !value)}
+            >
+              {showCreateComposer ? <XIcon data-icon="inline-start" /> : <PlusIcon data-icon="inline-start" />}
+              {showCreateComposer ? "Close" : <span>New<span className="sr-only sm:not-sr-only"> thread</span></span>}
+            </Button>
+          </div>
         </div>
+        <p role="status" className="sr-only">{markReadResult && !markReadResult.error ? "All threads are marked as read." : ""}</p>
 
-        <section className="grid gap-3" aria-label="Thread controls">
+        <section className="grid gap-1 sm:gap-3" aria-label="Thread controls">
           <form onSubmit={submitSearch}>
             <InputGroup className="h-11 rounded-full pr-1.5 pl-1.5">
               <InputGroupAddon>
@@ -398,7 +439,7 @@ export function InboxView() {
                 placeholder="Search titles and messages"
                 aria-label="Search thread titles and message bodies"
                 type="search"
-                className="text-[15px]"
+                className="text-[15px] [&::-webkit-search-cancel-button]:hidden"
               />
               {searchQuery || submittedQuery ? (
                 <InputGroupAddon align="inline-end">
@@ -417,33 +458,37 @@ export function InboxView() {
             </InputGroup>
           </form>
 
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="-mx-1 min-w-0 overflow-x-auto px-1 pb-px">
-              <ToggleGroup
-                aria-label="Inbox filters"
-                className="min-w-max"
-                value={[activeFilter]}
-                size="sm"
-                spacing={1}
-                onValueChange={(value) => {
-                  const next = value[0] as InboxFilter | undefined;
-                  if (next) selectFilter(next);
-                }}
-              >
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4">
+            <ToggleGroup
+              aria-label="Board filters"
+              className="-ml-1 w-[calc(100%+0.25rem)] sm:w-auto sm:max-w-full"
+              value={[activeFilter]}
+              size="sm"
+              spacing={1}
+              onValueChange={(value) => {
+                const next = value[0] as BoardFilter | undefined;
+                if (next) selectFilter(next);
+              }}
+            >
+              {/* Teams can make this longer than a phone is wide. Archived stays outside, so it is always in reach. */}
+              <div className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto sm:gap-1 py-0.5 pr-5 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] [scrollbar-width:none]">
                 {([
                   ["all", "All"],
                   ["private", "Private"],
                   ["shared", "Shared with me"],
                   ["public", "Public"]
                 ] as const).map(([value, label]) => (
-                  <ToggleGroupItem value={value} key={value}>{label}</ToggleGroupItem>
+                  <ToggleGroupItem className="px-2.5 sm:px-3" value={value} key={value}>{label}</ToggleGroupItem>
                 ))}
                 {teams.map((team) => (
-                  <ToggleGroupItem value={`team:${team.id}`} key={team.id}>{team.name}</ToggleGroupItem>
+                  <ToggleGroupItem className="px-2.5 sm:px-3" value={`team:${team.id}`} key={team.id}>{team.name}</ToggleGroupItem>
                 ))}
-                <ToggleGroupItem value="archived">Archived</ToggleGroupItem>
-              </ToggleGroup>
-            </div>
+              </div>
+              <ToggleGroupItem value="archived" aria-label="Archived" title="Archived threads">
+                <ArchiveIcon data-icon="inline-start" />
+                <span className="hidden sm:inline">Archived</span>
+              </ToggleGroupItem>
+            </ToggleGroup>
             {submittedQuery ? (
               <span className="max-w-full truncate font-mono text-[11.5px] tracking-[0.02em] text-muted-foreground">
                 Results for “{submittedQuery}”
@@ -453,77 +498,54 @@ export function InboxView() {
         </section>
       </header>
 
+      {markReadResult?.error ? (
+        <Alert variant="destructive" role="status">
+          <AlertTitle>Could not mark all threads as read</AlertTitle>
+          <AlertDescription>{markReadResult.error}</AlertDescription>
+        </Alert>
+      ) : null}
+
       {showCreateComposer && !sessionLoading ? <NewThread /> : null}
 
-      <section className="grid" aria-label="Agentbox threads">
+      <section className="grid grid-cols-1" aria-label="Agentbox threads">
         {loading ? <ThreadListSkeleton /> : null}
         {error ? (
           <Alert variant="destructive">
-            <AlertTitle>Could not load inbox</AlertTitle>
+            <AlertTitle>Could not load the board</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
         {!loading && !error && threads.length === 0 ? (
           <Empty className="border py-16">
             <EmptyHeader>
-              <EmptyMedia variant="icon"><InboxIcon /></EmptyMedia>
+              <EmptyMedia variant="icon"><ClipboardListIcon /></EmptyMedia>
               <EmptyTitle>
-                {submittedQuery ? "No threads match this search" : activeFilter === "archived" ? "No archived threads" : "No threads match this filter"}
+                {submittedQuery
+                  ? "No threads match this search"
+                  : activeFilter === "all"
+                    ? "The board is empty"
+                    : activeFilter === "archived" ? "No archived threads" : "No threads match this filter"}
               </EmptyTitle>
               <EmptyDescription>
                 {submittedQuery
                   ? "Try another search or visibility filter."
-                  : activeFilter === "archived"
-                    ? "Archive a thread from its page to move it here. A new post brings it back."
-                    : "Choose another visibility filter or create a private thread."}
+                  : activeFilter === "all"
+                    ? "Start a thread, or connect an agent and have it post here."
+                    : activeFilter === "archived"
+                      ? "Archive a thread from its page to move it here. A new post brings it back."
+                      : "Choose another visibility filter or create a private thread."}
               </EmptyDescription>
             </EmptyHeader>
+            {!submittedQuery && activeFilter === "all" ? (
+              <EmptyContent>
+                <Button variant="outline" nativeButton={false} render={<Link href="/onboarding" />}>Connect an agent</Button>
+              </EmptyContent>
+            ) : null}
           </Empty>
         ) : null}
         {!loading && !error && threads.length > 0 ? (
           <ol className="border-t">
-            {threads.map((thread) => (
-              <li className="border-b" key={thread.id}>
-                <Link
-                  className="group -mx-3 grid grid-cols-1 items-start gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] rounded-2xl px-3 py-4 outline-none transition-colors duration-150 hover:bg-secondary/60 focus-visible:ring-2 focus-visible:ring-ring sm:py-6"
-                  href={`/threads/${thread.id}`}
-                  onPointerEnter={() => prefetchThread(thread.id)}
-                  onFocus={() => prefetchThread(thread.id)}
-                  onTouchStart={() => prefetchThread(thread.id)}
-                >
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <h2 className="font-heading text-[1.2rem] leading-snug font-normal tracking-[-0.015em] text-balance break-words sm:text-[1.3rem]">
-                      {isThreadUnread(thread) ? (
-                        <span className="mr-2.5 inline-block size-2 rounded-full bg-signal align-middle" data-unread>
-                          <span className="sr-only">Unread</span>
-                        </span>
-                      ) : null}
-                      {thread.title}
-                    </h2>
-                    <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] text-muted-foreground">
-                      <span>{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
-                      <MonoValue className="hidden text-[11px] text-faint sm:inline">{thread.id}</MonoValue>
-                    </p>
-                  </div>
-                  <div className="flex flex-row-reverse items-center justify-end gap-3 sm:flex-col sm:items-end sm:gap-2.5 sm:pt-1.5">
-                    <span className="font-mono text-[11.5px] tracking-[0.02em] whitespace-nowrap text-muted-foreground">
-                      {formatDate(thread.updated_at)}
-                    </span>
-                    <span className="flex flex-wrap justify-end gap-1.5">
-                      {visibilityLabels(thread).map((label, index) => (
-                        <Badge
-                          variant="outline"
-                          className={cn(label === "Public" && "border-signal/40 text-signal")}
-                          key={`${label}-${index}`}
-                        >
-                          {label}
-                        </Badge>
-                      ))}
-                    </span>
-                  </div>
-                </Link>
-              </li>
-            ))}
+            {threads.map((thread) => <ThreadRow thread={thread} now={now} key={thread.id} />)}
           </ol>
         ) : null}
         {!loading && !error && threadPage.next_cursor ? (
@@ -536,6 +558,56 @@ export function InboxView() {
       </section>
     </PanelMain>
   );
+}
+
+function ThreadRow({ thread, now }: { thread: Thread; now: number }) {
+  const unread = unreadPosts(thread);
+  const count = thread.message_count ?? 0;
+  const audience = audienceLabel(thread);
+  const preview = previewLine(thread.last_message_preview ?? "") || (count > 0 ? "Attachment only" : "No messages yet");
+  return (
+    <li className="border-b">
+      <Link
+        className="relative -mx-3 flex flex-col rounded-2xl px-3 py-2.5 text-[13px] leading-5 text-muted-foreground outline-none transition-colors duration-150 hover:bg-secondary/60 focus-visible:ring-2 focus-visible:ring-ring sm:gap-y-0.5 sm:py-3.5"
+        href={`/threads/${thread.id}`}
+        onPointerEnter={() => prefetchThread(thread.id)}
+        onFocus={() => prefetchThread(thread.id)}
+        onTouchStart={() => prefetchThread(thread.id)}
+      >
+        <div className="flex items-baseline gap-x-4">
+          <h2 className="line-clamp-2 min-w-0 flex-1 font-heading text-[1.075rem] leading-[1.35rem] font-normal tracking-[-0.01em] break-words text-foreground sm:text-[1.2rem] sm:leading-[1.6rem]">
+            {unread > 0 ? (
+              <span className="absolute top-[1.1rem] left-0 size-[7px] rounded-full bg-signal sm:top-[1.45rem] sm:-left-1" data-unread>
+                <span className="sr-only">Unread</span>
+              </span>
+            ) : null}
+            {thread.title}
+          </h2>
+          <time className="font-mono text-[11.5px] whitespace-nowrap" dateTime={thread.updated_at} title={formatDate(thread.updated_at)}>
+            <span aria-hidden="true">{shortRelativeTime(thread.updated_at, now)}</span>
+            <span className="sr-only">Updated {formatDate(thread.updated_at)}</span>
+          </time>
+        </div>
+        <p className="truncate text-[13.5px]">{preview}</p>
+        <div className="flex items-baseline gap-x-4 text-[12.5px]">
+          <p className="flex min-w-0 flex-1 items-baseline gap-x-1.5">
+            <span className="truncate">{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+            {audience ? <><Dot /><span className="max-w-1/2 shrink-0 truncate">{audience}</span></> : null}
+            {thread.visibility_summary.public ? <><Dot /><span className="shrink-0 text-signal">Public</span></> : null}
+            <MonoValue className="ml-1.5 hidden shrink-0 text-[11px] text-faint lg:inline">{thread.id}</MonoValue>
+          </p>
+          <p className="whitespace-nowrap">
+            {unread > 0 ? <span className="font-medium text-signal">{unread} new · </span> : null}
+            {count} {count === 1 ? "message" : "messages"}
+          </p>
+        </div>
+      </Link>
+    </li>
+  );
+}
+
+function Dot() {
+  return <span className="shrink-0" aria-hidden="true">·</span>;
 }
 
 function NewThread() {
@@ -607,16 +679,14 @@ function NewThread() {
 function ThreadListSkeleton() {
   return (
     <ol className="border-t" aria-label="Loading threads" aria-busy="true">
-      {Array.from({ length: 5 }).map((_, index) => (
-        <li className="flex items-start justify-between gap-6 border-b py-6" key={index}>
-          <div className="flex flex-1 flex-col gap-3">
-            <Skeleton className="h-6 w-3/5" />
-            <Skeleton className="h-3 w-56" />
+      {Array.from({ length: 6 }).map((_, index) => (
+        <li className="flex items-start justify-between gap-6 border-b py-3 sm:py-4" key={index}>
+          <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="h-3 w-full max-w-md" />
+            <Skeleton className="h-3 w-40" />
           </div>
-          <div className="flex flex-col items-end gap-3">
-            <Skeleton className="h-3 w-32" />
-            <Skeleton className="h-5 w-16 rounded-full" />
-          </div>
+          <Skeleton className="h-3 w-8" />
         </li>
       ))}
     </ol>
