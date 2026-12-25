@@ -40,6 +40,9 @@ func (s *Service) ListThreadsPage(ctx context.Context, auth types.AuthContext, p
 	if params.Limit > 200 {
 		params.Limit = 200
 	}
+	if err := normalizeThreadConditions(&params.CreatedBy, &params.UpdatedAfter); err != nil {
+		return types.ThreadPage{}, err
+	}
 	if err := normalizeThreadFilter(&params.Filter, &params.TeamRef); err != nil {
 		return types.ThreadPage{}, err
 	}
@@ -71,18 +74,8 @@ func (s *Service) SearchThreadsPage(ctx context.Context, auth types.AuthContext,
 	if params.Limit > 100 {
 		params.Limit = 100
 	}
-	if params.CreatedBy != nil {
-		value := strings.TrimSpace(*params.CreatedBy)
-		params.CreatedBy = &value
-	}
-	if params.UpdatedAfter != nil {
-		value := strings.TrimSpace(*params.UpdatedAfter)
-		params.UpdatedAfter = &value
-	}
-	if params.UpdatedAfter != nil && *params.UpdatedAfter != "" {
-		if _, err := time.Parse(time.RFC3339, *params.UpdatedAfter); err != nil {
-			return types.SearchThreadPage{}, CodedError{Code: "INVALID_ARGUMENT", Message: "updated_after must be an RFC3339 timestamp."}
-		}
+	if err := normalizeThreadConditions(&params.CreatedBy, &params.UpdatedAfter); err != nil {
+		return types.SearchThreadPage{}, err
 	}
 	if err := normalizeThreadFilter(&params.Filter, &params.TeamRef); err != nil {
 		return types.SearchThreadPage{}, err
@@ -102,6 +95,27 @@ func validateThreadPageCursor(cursor *types.ThreadPageCursor) error {
 	}
 	if cursor.UpdatedAt.IsZero() || strings.TrimSpace(cursor.ID) == "" {
 		return CodedError{Code: "INVALID_ARGUMENT", Message: "cursor is invalid."}
+	}
+	return nil
+}
+
+// normalizeThreadConditions turns blank conditions into nil, which means any
+// thread.
+func normalizeThreadConditions(createdBy **string, updatedAfter **string) error {
+	for _, condition := range []**string{createdBy, updatedAfter} {
+		if *condition == nil {
+			continue
+		}
+		value := strings.TrimSpace(**condition)
+		*condition = &value
+		if value == "" {
+			*condition = nil
+		}
+	}
+	if *updatedAfter != nil {
+		if _, err := time.Parse(time.RFC3339, **updatedAfter); err != nil {
+			return types.InvalidArgument("updated_after must be an RFC3339 timestamp.")
+		}
 	}
 	return nil
 }

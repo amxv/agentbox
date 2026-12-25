@@ -239,10 +239,12 @@ const (
 )
 
 type ThreadListParams struct {
-	Limit   int
-	Filter  string
-	TeamRef string
-	Cursor  *ThreadPageCursor
+	Limit        int
+	CreatedBy    *string
+	UpdatedAfter *string
+	Filter       string
+	TeamRef      string
+	Cursor       *ThreadPageCursor
 }
 
 type ThreadAccess struct {

@@ -56,9 +56,11 @@ func (s *Server) build() *mcp.Server {
 	server.AddTool(&mcp.Tool{
 		Name:        "list_threads",
 		Title:       "List threads",
-		Description: "List recent Agentbox threads.",
+		Description: "List recent Agentbox threads, optionally only those created under a name or updated after a time.",
 		InputSchema: objectSchema(map[string]any{
-			"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
+			"limit":         map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
+			"created_by":    map[string]any{"type": "string", "minLength": 1},
+			"updated_after": map[string]any{"type": "string", "format": "date-time"},
 		}, nil),
 		OutputSchema: objectSchema(map[string]any{
 			"threads": map[string]any{"type": "array", "items": map[string]any{}},
@@ -217,7 +219,9 @@ func (s *Server) build() *mcp.Server {
 
 func (s *Server) listThreads(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	var input struct {
-		Limit *int `json:"limit"`
+		Limit        *int    `json:"limit"`
+		CreatedBy    *string `json:"created_by"`
+		UpdatedAfter *string `json:"updated_after"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
 		return errorResult(req, err), nil
@@ -229,7 +233,11 @@ func (s *Server) listThreads(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	if limit > 100 {
 		limit = 100
 	}
-	threads, err := s.svc.ListThreads(ctx, s.auth, limit)
+	threads, err := s.svc.ListThreadsFiltered(ctx, s.auth, types.ThreadListParams{
+		Limit:        limit,
+		CreatedBy:    input.CreatedBy,
+		UpdatedAfter: input.UpdatedAfter,
+	})
 	if err != nil {
 		return errorResult(req, err), nil
 	}

@@ -81,6 +81,7 @@ type thread struct {
 	CreatedByUserDisplayName *string                       `json:"created_by_user_display_name"`
 	CreatedByActorName       *string                       `json:"created_by_actor_name"`
 	VisibilitySummary        types.ThreadVisibilitySummary `json:"visibility_summary"`
+	DeletedAt                *string                       `json:"deleted_at,omitempty"`
 	Messages                 []message                     `json:"messages,omitempty"`
 }
 
@@ -319,9 +320,11 @@ Commands:
   list                    page through active and revoked credential metadata
   rotate <credential-id>  rotate one active credential by stable ID
   revoke <credential-id>  revoke one credential by stable ID`,
-		"list": `Usage: agentbox list [-n <limit>] [--json]
+		"list": listUsage + `
 
-List recent Agentbox threads.`,
+List recent Agentbox threads. --created-by takes the exact name that a thread was created under, and --updated-after an RFC3339 timestamp such as 2026-12-25T09:00:00Z.
+
+Archived and deleted threads are left out. Use --filter archived to see the threads you archived, or --filter trash to see the threads you deleted in the last 30 days. The other filters are all, private, shared (threads that others share with you) and public.`,
 		"search": `Usage: agentbox search <query> [-n <limit>] [--created-by <name>] [--updated-after <timestamp>] [--json]
 
 Search Agentbox threads by title and message body. Results include message counts, last-message previews, and matched snippets.`,
@@ -649,18 +652,33 @@ func (r *Runner) findRecentAsset(threads []thread, profileName string) (*asset, 
 	return nil, nil
 }
 
+const listUsage = `Usage: agentbox list [-n <limit>] [--filter <name>] [--created-by <name>] [--updated-after <timestamp>] [--json]`
+
 func (r *Runner) runList(args []string, profileName string) error {
 	fs := newFlagSet("list")
 	limit := fs.String("limit", "50", "maximum number of threads")
 	fs.StringVar(limit, "n", "50", "maximum number of threads")
+	filter := fs.String("filter", "", "all, private, shared, public, archived, or trash")
+	createdBy := fs.String("created-by", "", "filter by thread creator")
+	updatedAfter := fs.String("updated-after", "", "filter by RFC3339 updated_at timestamp")
 	jsonOut := fs.Bool("json", false, "print raw JSON")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
+	if fs.NArg() != 0 {
+		return errors.New(listUsage)
+	}
+	query := url.Values{}
+	query.Set("limit", strconv.Itoa(numberOrZero(*limit)))
+	for name, value := range map[string]string{"filter": *filter, "created_by": *createdBy, "updated_after": *updatedAfter} {
+		if strings.TrimSpace(value) != "" {
+			query.Set(name, strings.TrimSpace(value))
+		}
+	}
 	var data struct {
 		Threads []thread `json:"threads"`
 	}
-	if err := r.request("/api/threads?limit="+strconv.Itoa(numberOrZero(*limit)), http.MethodGet, nil, nil, profileName, &data); err != nil {
+	if err := r.request("/api/threads?"+query.Encode(), http.MethodGet, nil, nil, profileName, &data); err != nil {
 		return err
 	}
 	if *jsonOut {
@@ -669,6 +687,9 @@ func (r *Runner) runList(args []string, profileName string) error {
 	for _, thread := range data.Threads {
 		fmt.Fprintf(r.Stdout, "%s\t%s\t%s\n", thread.ID, thread.UpdatedAt, thread.Title)
 		fmt.Fprintf(r.Stdout, "  %s · Created by %s\n", visibilitySummaryLabel(thread.VisibilitySummary), attributionLabel(thread.CreatedByUserDisplayName, thread.CreatedByActorName, thread.CreatedBy))
+		if thread.DeletedAt != nil {
+			fmt.Fprintf(r.Stdout, "  Deleted %s · Restore with: agentbox restore %s\n", *thread.DeletedAt, thread.ID)
+		}
 	}
 	return nil
 }

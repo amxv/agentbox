@@ -575,6 +575,10 @@ func (r *Repository) ListThreadsPage(ctx context.Context, userID string, params 
 		access, archived, sortedBy = restorableThreadPredicate, "true", "t.deleted_at"
 		params.Filter = types.ThreadFilterAll
 	}
+	updatedAfter, err := optionalTime(params.UpdatedAfter)
+	if err != nil {
+		return types.ThreadPage{}, err
+	}
 	var cursorTime any
 	cursorID := ""
 	if params.Cursor != nil {
@@ -608,10 +612,12 @@ from threads t
 where `+access+`
   and `+threadFilterPredicate("$2", "$3")+`
   and `+archived+`
-  and ($4::timestamptz is null or `+sortedBy+` < $4 or (`+sortedBy+` = $4 and t.id > $5))
+  and ($4::text is null or t.created_by = $4)
+  and ($5::timestamptz is null or t.updated_at > $5)
+  and ($6::timestamptz is null or `+sortedBy+` < $6 or (`+sortedBy+` = $6 and t.id > $7))
 order by `+sortedBy+` desc, t.id
-limit $6
-`, userID, params.Filter, params.TeamRef, cursorTime, cursorID, params.Limit+1)
+limit $8
+`, userID, params.Filter, params.TeamRef, params.CreatedBy, updatedAfter, cursorTime, cursorID, params.Limit+1)
 	if err != nil {
 		return types.ThreadPage{}, err
 	}
@@ -646,6 +652,18 @@ limit $6
 	return types.ThreadPage{Threads: threads[:visible], Page: pageInfo}, nil
 }
 
+// planForThisText makes Postgres plan a search for the text it is given. Which
+// index helps depends on the text, and a plan that Postgres reuses for any text
+// can read the whole message index once per thread, which takes minutes.
+const planForThisText = pgx.QueryExecModeCacheDescribe
+
+// beginTextSearch steers Postgres to the trigram indexes. It counts reading
+// every message as cheap, because it doesn't count the cost of unpacking long
+// bodies, and without this it does that for longer phrases and after new posts.
+func (r *Repository) beginTextSearch(ctx context.Context) (pgx.Tx, error) {
+	return r.pool.BeginTx(ctx, pgx.TxOptions{BeginQuery: "begin read only; set local enable_seqscan = off"})
+}
+
 func (r *Repository) SearchThreads(ctx context.Context, userID string, params types.SearchThreadParams) ([]types.SearchThreadResult, error) {
 	page, err := r.SearchThreadsPage(ctx, userID, params)
 	return page.Threads, err
@@ -658,26 +676,22 @@ func (r *Repository) SearchThreadsPage(ctx context.Context, userID string, param
 	if params.Limit <= 0 {
 		params.Limit = 20
 	}
-	var createdBy any
-	if params.CreatedBy != nil && *params.CreatedBy != "" {
-		createdBy = *params.CreatedBy
+	updatedAfter, err := optionalTime(params.UpdatedAfter)
+	if err != nil {
+		return types.SearchThreadPage{}, err
 	}
-	var updatedAfter any
-	if params.UpdatedAfter != nil && *params.UpdatedAfter != "" {
-		parsed, err := time.Parse(time.RFC3339, *params.UpdatedAfter)
-		if err != nil {
-			return types.SearchThreadPage{}, err
-		}
-		updatedAfter = parsed
-	}
-	pattern := "%" + params.Query + "%"
 	var cursorUpdatedAt any
 	cursorID := ""
 	if params.Cursor != nil {
 		cursorUpdatedAt = params.Cursor.UpdatedAt
 		cursorID = params.Cursor.ID
 	}
-	rows, err := r.pool.Query(ctx, `
+	tx, err := r.beginTextSearch(ctx)
+	if err != nil {
+		return types.SearchThreadPage{}, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `
 select
   t.id,
   t.owner_user_id,
@@ -704,7 +718,7 @@ where `+normalThreadAccessPredicate+`
   and ($7::timestamptz is null or t.updated_at < $7 or (t.updated_at = $7 and t.id > $8))
 order by t.updated_at desc, t.id
 limit $9
-`, userID, pattern, createdBy, updatedAfter, params.Filter, params.TeamRef, cursorUpdatedAt, cursorID, params.Limit+1)
+`, planForThisText, userID, containsPattern(params.Query), params.CreatedBy, updatedAfter, params.Filter, params.TeamRef, cursorUpdatedAt, cursorID, params.Limit+1)
 	if err != nil {
 		return types.SearchThreadPage{}, err
 	}
@@ -799,9 +813,14 @@ func (r *Repository) queryOwnerContentThreadsPage(ctx context.Context, ownerUser
 	pageRequest = types.NormalizePageRequest(pageRequest)
 	pattern := ""
 	if strings.TrimSpace(query) != "" {
-		pattern = "%" + strings.TrimSpace(query) + "%"
+		pattern = containsPattern(strings.TrimSpace(query))
 	}
-	rows, err := r.pool.Query(ctx, `
+	tx, err := r.beginTextSearch(ctx)
+	if err != nil {
+		return types.OwnerContentThreadPage{}, err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `
 select
   t.id,
   t.owner_user_id,
@@ -842,7 +861,7 @@ where t.deleted_at is null
   ))
 order by t.updated_at desc, t.id
 limit $5 offset $6
-`, strings.TrimSpace(ownerUserID), pattern, strings.TrimSpace(userID), strings.TrimSpace(teamRef), pageRequest.Limit+1, pageRequest.Offset)
+`, planForThisText, strings.TrimSpace(ownerUserID), pattern, strings.TrimSpace(userID), strings.TrimSpace(teamRef), pageRequest.Limit+1, pageRequest.Offset)
 	if err != nil {
 		return types.OwnerContentThreadPage{}, err
 	}

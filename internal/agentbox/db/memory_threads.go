@@ -276,8 +276,15 @@ func (m *MemoryRepository) ListThreadsPage(_ context.Context, userID string, par
 	if params.Limit <= 0 {
 		params.Limit = 50
 	}
+	updatedAfter, err := optionalTime(params.UpdatedAfter)
+	if err != nil {
+		return types.ThreadPage{}, err
+	}
 	threads := []types.Thread{}
 	for _, thread := range m.Threads {
+		if !matchesThreadConditions(thread, params.CreatedBy, updatedAfter) {
+			continue
+		}
 		if params.Filter == types.ThreadFilterTrash {
 			if thread.OwnerUserID != userID || !inTrash(thread) {
 				continue
@@ -354,6 +361,10 @@ func (m *MemoryRepository) SearchThreadsPage(_ context.Context, userID string, p
 	if params.Limit <= 0 {
 		params.Limit = 20
 	}
+	updatedAfter, err := optionalTime(params.UpdatedAfter)
+	if err != nil {
+		return types.SearchThreadPage{}, err
+	}
 	query := strings.ToLower(strings.TrimSpace(params.Query))
 	results := []types.SearchThreadResult{}
 	threads := append([]types.Thread(nil), m.Threads...)
@@ -375,10 +386,7 @@ func (m *MemoryRepository) SearchThreadsPage(_ context.Context, userID string, p
 		if params.Filter == types.ThreadFilterArchived && !reader.Archived {
 			continue
 		}
-		if params.CreatedBy != nil && *params.CreatedBy != "" && thread.CreatedBy != *params.CreatedBy {
-			continue
-		}
-		if params.UpdatedAfter != nil && *params.UpdatedAfter != "" && thread.UpdatedAt <= *params.UpdatedAfter {
+		if !matchesThreadConditions(thread, params.CreatedBy, updatedAfter) {
 			continue
 		}
 		if !threadAfterPageCursor(thread, params.Cursor) {
@@ -798,6 +806,17 @@ func (m *MemoryRepository) threadVisibilitySummary(thread types.Thread, userID s
 		MatchedTeams: matchedTeams,
 		Public:       isPublic,
 	}
+}
+
+func matchesThreadConditions(thread types.Thread, createdBy *string, updatedAfter *time.Time) bool {
+	if createdBy != nil && thread.CreatedBy != *createdBy {
+		return false
+	}
+	if updatedAfter == nil {
+		return true
+	}
+	updatedAt, err := time.Parse(time.RFC3339, thread.UpdatedAt)
+	return err == nil && updatedAt.After(*updatedAfter)
 }
 
 func matchesThreadFilter(summary types.ThreadVisibilitySummary, filter string, teamRef string) bool {

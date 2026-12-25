@@ -36,9 +36,9 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "cursor is invalid.")
 			return
 		}
+		createdBy := optionalQuery(r, "created_by")
+		updatedAfter := optionalQuery(r, "updated_after")
 		if query := strings.TrimSpace(r.URL.Query().Get("query")); query != "" {
-			createdBy := optionalQuery(r, "created_by")
-			updatedAfter := optionalQuery(r, "updated_after")
 			page, err := s.service.SearchThreadsPage(r.Context(), *authContext, types.SearchThreadParams{
 				Query:        query,
 				Limit:        limit,
@@ -56,10 +56,12 @@ func (s *Server) threads(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		page, err := s.service.ListThreadsPage(r.Context(), *authContext, types.ThreadListParams{
-			Limit:   limit,
-			Filter:  filter,
-			TeamRef: teamRef,
-			Cursor:  cursor,
+			Limit:        limit,
+			CreatedBy:    createdBy,
+			UpdatedAfter: updatedAfter,
+			Filter:       filter,
+			TeamRef:      teamRef,
+			Cursor:       cursor,
 		})
 		if err != nil {
 			writeServiceError(w, r, err)

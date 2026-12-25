@@ -191,37 +191,41 @@ func openSmallPoolServiceTestRepository(t *testing.T, poolSize int32) (*db.Repos
 		adminPool.Close()
 		t.Fatal(err)
 	}
-	if _, err := extensionTx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('agentbox-test-pgcrypto', 0))`); err != nil {
+	if _, err := extensionTx.Exec(ctx, `select pg_advisory_xact_lock(hashtextextended('agentbox-test-extensions', 0))`); err != nil {
 		_ = extensionTx.Rollback(ctx)
 		adminPool.Close()
 		t.Fatal(err)
 	}
-	if _, err := extensionTx.Exec(ctx, `create extension if not exists pgcrypto with schema public`); err != nil {
-		_ = extensionTx.Rollback(ctx)
-		adminPool.Close()
-		t.Fatal(err)
-	}
-	var pgcryptoSchema string
-	err = extensionTx.QueryRow(ctx, `
-select n.nspname
-from pg_extension e
-join pg_namespace n on n.oid = e.extnamespace
-where e.extname = 'pgcrypto'
-`).Scan(&pgcryptoSchema)
-	switch {
-	case err == pgx.ErrNoRows:
-		_ = extensionTx.Rollback(ctx)
-		adminPool.Close()
-		t.Fatal("pgcrypto was not created")
-	case err != nil:
-		_ = extensionTx.Rollback(ctx)
-		adminPool.Close()
-		t.Fatal(err)
-	case pgcryptoSchema != "public":
-		if _, err := extensionTx.Exec(ctx, `alter extension pgcrypto set schema public`); err != nil {
+	// Extensions belong in public. One that a migration creates in a test's own
+	// schema disappears with that schema, while other tests are using it.
+	for _, extension := range []string{"pgcrypto", "pg_trgm"} {
+		if _, err := extensionTx.Exec(ctx, `create extension if not exists `+extension+` with schema public`); err != nil {
 			_ = extensionTx.Rollback(ctx)
 			adminPool.Close()
 			t.Fatal(err)
+		}
+		var extensionSchema string
+		err = extensionTx.QueryRow(ctx, `
+select n.nspname
+from pg_extension e
+join pg_namespace n on n.oid = e.extnamespace
+where e.extname = $1
+`, extension).Scan(&extensionSchema)
+		switch {
+		case err == pgx.ErrNoRows:
+			_ = extensionTx.Rollback(ctx)
+			adminPool.Close()
+			t.Fatal(extension + " was not created")
+		case err != nil:
+			_ = extensionTx.Rollback(ctx)
+			adminPool.Close()
+			t.Fatal(err)
+		case extensionSchema != "public":
+			if _, err := extensionTx.Exec(ctx, `alter extension `+extension+` set schema public`); err != nil {
+				_ = extensionTx.Rollback(ctx)
+				adminPool.Close()
+				t.Fatal(err)
+			}
 		}
 	}
 	if err := extensionTx.Commit(ctx); err != nil {

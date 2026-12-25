@@ -612,6 +612,23 @@ func isoMillis(value time.Time) string {
 	return value.UTC().Format("2006-01-02T15:04:05.000Z")
 }
 
+// containsPattern is an ilike pattern for text that appears anywhere, with
+// every typed character standing for itself.
+func containsPattern(text string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
+}
+
+func optionalTime(value *string) (*time.Time, error) {
+	if value == nil {
+		return nil, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, *value)
+	if err != nil {
+		return nil, err
+	}
+	return &parsed, nil
+}
+
 func previewText(value string, max int) string {
 	value = strings.Join(strings.Fields(value), " ")
 	if len(value) <= max {
