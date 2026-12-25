@@ -2,6 +2,7 @@
 
 import { isSavedPath } from "@/lib/offline-store";
 import { apiFetch, NoAnswerError } from "./api-fetch";
+import { dropEarlyRequests } from "./early-requests";
 import { readSavedCopy, removeSavedCopy, saveCopy } from "./saved-copies";
 
 /**
@@ -66,6 +67,7 @@ export function dropCached(prefix: string) {
 }
 
 export function clearCache() {
+  dropEarlyRequests();
   entries.clear();
   inflight.clear();
 }

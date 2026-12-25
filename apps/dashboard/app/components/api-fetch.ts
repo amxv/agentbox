@@ -1,5 +1,6 @@
 "use client";
 
+import { takeEarlyRequest } from "./early-requests";
 import { wipeSavedCopies } from "./saved-copies";
 
 /** The request got no answer at all, as opposed to one that says no. */
@@ -18,7 +19,8 @@ export class NoAnswerError extends Error {
 export async function apiFetch(url: string, init?: RequestInit) {
   let response: Response;
   try {
-    response = await fetch(url, init);
+    const early = (init?.method ?? "GET") === "GET" ? takeEarlyRequest(url) : undefined;
+    response = await (early ?? fetch(url, init));
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new NoAnswerError();

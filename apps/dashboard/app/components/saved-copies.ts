@@ -64,6 +64,16 @@ export async function readSavedCopy(url: string): Promise<SavedCopy | undefined>
   return userId ? store.read(userId, url) : undefined;
 }
 
+/**
+ * The copy of whoever was signed in last, without waiting for the server to
+ * say who is now. Only for showing something until its answer is there. A
+ * session that has ended removes the copy, and so does signing in or out.
+ */
+export async function peekSavedCopy(url: string): Promise<SavedCopy | undefined> {
+  const person = await store.person();
+  return person ? store.read(person.user_id, url) : undefined;
+}
+
 export async function saveCopy(url: string, data: unknown) {
   const userId = await confirmedReader();
   if (userId) await store.save(userId, url, data);

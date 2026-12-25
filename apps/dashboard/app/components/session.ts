@@ -1,6 +1,7 @@
 "use client";
 
 import { apiFetch } from "./api-fetch";
+import { SESSION_PATH } from "./early-requests";
 
 export type AuthContext = {
   user_id?: string;
@@ -19,7 +20,7 @@ export type SessionPayload = {
 };
 
 export async function fetchSession(signal?: AbortSignal): Promise<AuthContext | null> {
-  const response = await apiFetch("/api/auth/me", { cache: "no-store", signal });
+  const response = await apiFetch(SESSION_PATH, { cache: "no-store", signal });
   if (response.status === 401) return null;
   const data = await response.json() as SessionPayload & { error?: string };
   if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);

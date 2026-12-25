@@ -26,6 +26,7 @@ import { attributionLabel } from "../components/attribution";
 import { usePanelSession } from "../components/panel-session";
 import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } from "../components/reader-state";
 import { NeedsConnection, SavedCopyNotice } from "../components/saved-copy-notice";
+import { peekSavedCopy } from "../components/saved-copies";
 import { saveNewestThreads } from "../components/save-newest";
 import { isShareWaiting, receiveShares } from "../components/shares";
 import { forgetDeletedThread, lastDeletedThread, restoreThread, type DeletedThread } from "../components/thread-changes";
@@ -131,11 +132,11 @@ function audienceLabel({ visibility_summary: summary }: Thread) {
   return summary.owned_by_me ? "Owned" : "Shared";
 }
 
+/** Kept, because making one takes far longer than using it, and every row does. */
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 function formatDate(value: string) {
-  return new Date(value).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short"
-  });
+  return dateFormat.format(new Date(value));
 }
 
 /** The current time, renewed every minute and when a phone wakes the page up again. */
@@ -223,6 +224,18 @@ export function BoardView() {
     setLoading(!cachedThreads);
     setError(null);
     setNeedsConnection(false);
+    let answered = false;
+    // On a fresh start the copy on the device comes long before the answer.
+    async function showLastCopy() {
+      const [list, teamList] = await Promise.all([peekSavedCopy(url), peekSavedCopy(TEAMS_PATH)]);
+      if (!list || answered || signal.aborted || generation !== requestGeneration.current) return;
+      const { threads = [], page = initialThreadPage } = list.data as ThreadListResponse;
+      setThreads(threads);
+      setThreadPage(page);
+      if (teamList) setTeams((teamList.data as TeamsResponse).teams ?? []);
+      setLoading(false);
+    }
+    if (!cachedThreads && url === BOARD_PATH) void showLastCopy();
     try {
       const [list, teamList] = await Promise.all([
         fetchOrSaved<ThreadListResponse>(url, signal),
@@ -230,7 +243,7 @@ export function BoardView() {
           if (err instanceof NoAnswerError) return null;
           throw err;
         })
-      ]);
+      ]).finally(() => { answered = true; });
       if (generation !== requestGeneration.current) return;
       setThreads(list.data.threads ?? []);
       setThreadPage(list.data.page ?? initialThreadPage);

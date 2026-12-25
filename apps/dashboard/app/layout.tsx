@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 import { AppShell } from "./components/app-shell";
+import { EARLY_REQUESTS_SCRIPT } from "./components/early-requests";
 import { fontVariables } from "./components/fonts";
 
 export const metadata: Metadata = {
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <ThemeInitScript />
+        <script dangerouslySetInnerHTML={{ __html: EARLY_REQUESTS_SCRIPT }} />
       </head>
       <body><AppShell>{children}</AppShell></body>
     </html>
