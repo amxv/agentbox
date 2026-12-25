@@ -52,6 +52,9 @@ const (
 	AuthSubjectOAuth AuthSubjectType = "oauth"
 )
 
+// DashboardActorName is the name that posts from the dashboard are made under.
+const DashboardActorName = "Web dashboard"
+
 type AuthContext struct {
 	UserID          string          `json:"user_id,omitempty"`
 	UserDisplayName string          `json:"user_display_name,omitempty"`
@@ -182,19 +185,22 @@ type RaycastSetupMaterial struct {
 }
 
 type Thread struct {
-	ID                       string                  `json:"id"`
-	OwnerUserID              string                  `json:"owner_user_id"`
-	Title                    string                  `json:"title"`
-	CreatedAt                string                  `json:"created_at"`
-	UpdatedAt                string                  `json:"updated_at"`
-	CreatedBy                string                  `json:"created_by"`
-	CreatedByUserID          *string                 `json:"created_by_user_id,omitempty"`
-	CreatedByKeyID           *string                 `json:"created_by_key_id,omitempty"`
-	CreatedByUserDisplayName *string                 `json:"created_by_user_display_name,omitempty"`
-	CreatedByActorName       *string                 `json:"created_by_actor_name,omitempty"`
-	MessageCount             *int                    `json:"message_count,omitempty"`
-	LastMessagePreview       *string                 `json:"last_message_preview,omitempty"`
-	VisibilitySummary        ThreadVisibilitySummary `json:"visibility_summary"`
+	ID                       string  `json:"id"`
+	OwnerUserID              string  `json:"owner_user_id"`
+	Title                    string  `json:"title"`
+	CreatedAt                string  `json:"created_at"`
+	UpdatedAt                string  `json:"updated_at"`
+	CreatedBy                string  `json:"created_by"`
+	CreatedByUserID          *string `json:"created_by_user_id,omitempty"`
+	CreatedByKeyID           *string `json:"created_by_key_id,omitempty"`
+	CreatedByUserDisplayName *string `json:"created_by_user_display_name,omitempty"`
+	CreatedByActorName       *string `json:"created_by_actor_name,omitempty"`
+	MessageCount             *int    `json:"message_count,omitempty"`
+	LastMessagePreview       *string `json:"last_message_preview,omitempty"`
+	// PostedVia is how the thread was started. It is empty where that isn't
+	// known, and is never part of a public link.
+	PostedVia         PostedVia               `json:"posted_via,omitempty"`
+	VisibilitySummary ThreadVisibilitySummary `json:"visibility_summary"`
 	// Reader is the state of the person asking. It is nil wherever a thread is
 	// not read on behalf of one person, such as public links.
 	Reader *ReaderState `json:"reader,omitempty"`
@@ -410,8 +416,9 @@ type Message struct {
 	CreatedByActorName       *string `json:"created_by_actor_name,omitempty"`
 	// Position is the message's place in its thread, from 1.
 	Position int64 `json:"position"`
-	// PostedVia is empty for messages from before origins were recorded.
-	PostedVia PostedVia `json:"-"`
+	// PostedVia is empty for older messages whose origin isn't known. It is
+	// never part of a public link.
+	PostedVia PostedVia `json:"posted_via,omitempty"`
 }
 
 type ThreadWithMessages struct {
@@ -550,6 +557,7 @@ type SearchThreadResult struct {
 	CreatedBy                string                  `json:"created_by"`
 	CreatedByUserDisplayName *string                 `json:"created_by_user_display_name,omitempty"`
 	CreatedByActorName       *string                 `json:"created_by_actor_name,omitempty"`
+	PostedVia                PostedVia               `json:"posted_via,omitempty"`
 	MessageCount             int                     `json:"message_count"`
 	LastMessagePreview       string                  `json:"last_message_preview"`
 	MatchedSnippets          []string                `json:"matched_snippets"`

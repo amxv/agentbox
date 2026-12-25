@@ -189,7 +189,7 @@ export default async function ApiDocsPage() {
           <div className={styles.body}>
             <Section id="key" title="Get a key">
               <p>
-                Make a key on the <Link href="/keys">Keys page</Link> and send it in the <code>Authorization</code> header. Agentbox never reads a key from the address.
+                Make a key on the <Link href="/keys">Credentials page</Link> and send it in the <code>Authorization</code> header. Agentbox never reads a key from the address.
               </p>
               <CodeBlock code={examples.key(origin)} />
               <p>

@@ -497,8 +497,9 @@ type queryer interface {
 func loadThreadMessages(ctx context.Context, q queryer, threadID string, after int64, limit *int) ([]types.Message, error) {
 	rows, err := q.Query(ctx, `
 select id, thread_id, author, body, body_content_type, created_at,
-       created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name, posted_via, position
-from messages
+       created_by_user_id, created_by_key_id, created_by_user_display_name, created_by_actor_name,
+       `+messagePostedViaSelect+`, position
+from messages m
 where thread_id = $1 and position > $2
 order by position
 limit $3
@@ -597,6 +598,7 @@ select
   t.created_by_key_id,
   t.created_by_user_display_name,
   t.created_by_actor_name,
+  `+threadPostedViaSelect+`,
   (select count(*)::int from messages summary_count where summary_count.thread_id = t.id) as message_count,
   coalesce((
     select left(summary_latest.body, 512)
@@ -660,8 +662,10 @@ const planForThisText = pgx.QueryExecModeCacheDescribe
 // beginTextSearch steers Postgres to the trigram indexes. It counts reading
 // every message as cheap, because it doesn't count the cost of unpacking long
 // bodies, and without this it does that for longer phrases and after new posts.
+// A small table without a fitting index then looks so expensive that Postgres
+// would compile the query first, which takes over a second.
 func (r *Repository) beginTextSearch(ctx context.Context) (pgx.Tx, error) {
-	return r.pool.BeginTx(ctx, pgx.TxOptions{BeginQuery: "begin read only; set local enable_seqscan = off"})
+	return r.pool.BeginTx(ctx, pgx.TxOptions{BeginQuery: "begin read only; set local enable_seqscan = off; set local jit = off"})
 }
 
 func (r *Repository) SearchThreads(ctx context.Context, userID string, params types.SearchThreadParams) ([]types.SearchThreadResult, error) {
@@ -701,6 +705,7 @@ select
   t.created_by,
   t.created_by_user_display_name,
   t.created_by_actor_name,
+  `+threadPostedViaSelect+`,
   (select count(*)::int from messages counted_message where counted_message.thread_id = t.id) as message_count,
   coalesce((select lm.body from messages lm where lm.thread_id = t.id order by lm.position desc limit 1), '') as last_message_body,
   coalesce((select mm.body from messages mm where mm.thread_id = t.id and mm.body ilike $2 order by mm.position desc limit 1), '') as matched_message_body,
@@ -746,6 +751,7 @@ limit $9
 			&result.CreatedBy,
 			&result.CreatedByUserDisplayName,
 			&result.CreatedByActorName,
+			&result.PostedVia,
 			&result.MessageCount,
 			&lastBody,
 			&matchedBody,
@@ -832,6 +838,7 @@ select
   t.created_by_key_id,
   t.created_by_user_display_name,
   t.created_by_actor_name,
+  `+threadPostedViaSelect+`,
 `+threadVisibilitySummarySelect+`,
   owner.id,
   owner.email,
@@ -894,6 +901,7 @@ select
   t.created_by_key_id,
   t.created_by_user_display_name,
   t.created_by_actor_name,
+  `+threadPostedViaSelect+`,
 `+threadVisibilitySummarySelect+`,
   owner.id,
   owner.email,
@@ -989,6 +997,7 @@ func scanOwnerContentThreadSummary(row threadScanner, query string) (types.Owner
 		&result.CreatedByKeyID,
 		&result.CreatedByUserDisplayName,
 		&result.CreatedByActorName,
+		&result.PostedVia,
 		&ownedByMe,
 		&sharedTeamsJSON,
 		&matchedTeamsJSON,
@@ -1041,6 +1050,7 @@ returning id, owner_user_id, title, created_at, updated_at, created_by,
 		return types.Thread{}, idempotencyError(err)
 	}
 	thread.VisibilitySummary = newPrivateThreadVisibilitySummary()
+	thread.PostedVia = auth.PostedVia()
 	return thread, nil
 }
 
@@ -1086,6 +1096,7 @@ returning id, thread_id, author, body, body_content_type, created_at,
 		return types.Thread{}, types.Message{}, err
 	}
 	thread.VisibilitySummary = newPrivateThreadVisibilitySummary()
+	thread.PostedVia = auth.PostedVia()
 	return thread, message, nil
 }
 
@@ -1132,6 +1143,7 @@ select
   t.created_by_key_id,
   t.created_by_user_display_name,
   t.created_by_actor_name,
+  `+threadPostedViaSelect+`,
 `+threadVisibilitySummarySelect+`,
   `+threadReaderSelect+`
 from threads t
@@ -1180,7 +1192,7 @@ select
   m.created_by_key_id,
   m.created_by_user_display_name,
   m.created_by_actor_name,
-  m.posted_via,
+  `+messagePostedViaSelect+`,
   m.position
 from messages m
 join threads t on t.id = m.thread_id

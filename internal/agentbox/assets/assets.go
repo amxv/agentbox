@@ -76,7 +76,7 @@ type AssetStore interface {
 var ErrObjectChanged = errors.New("asset object changed")
 
 func errFileTooLarge(limit int64) error {
-	return agenttypes.InvalidArgument(fmt.Sprintf("File is too large. Max size is %d bytes.", limit))
+	return agenttypes.InvalidArgument(agenttypes.FileTooLargeMessage(limit))
 }
 
 func (s *R2Store) headObject(ctx context.Context, bucket string, key string) (ObjectMetadata, error) {

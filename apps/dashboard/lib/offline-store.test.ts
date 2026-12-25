@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { IDBFactory } from "fake-indexeddb";
-import { BOARD_PATH, MAX_OPENED_THREADS, OfflineStore } from "./offline-store";
+import { BOARD_PATH, MAX_OPENED_THREADS, OfflineStore, threadVersion } from "./offline-store";
 
 const ANN = { user_id: "usr_ann", actor_name: "Web dashboard" };
 const BEN = { user_id: "usr_ben", actor_name: "Web dashboard" };
@@ -38,7 +38,16 @@ test("a saved thread is read back with the time it was saved", async () => {
   const copy = await store.read(ANN.user_id, viewPath("t1"));
   assert.deepEqual(copy?.data, view("t1"));
   assert.ok(copy && copy.savedAt >= before);
-  assert.equal((await store.versions(ANN.user_id))?.get("t1"), "1");
+  assert.equal((await store.versions(ANN.user_id))?.get("t1"), threadVersion(view("t1").thread));
+});
+
+test("a renamed thread no longer matches its saved copy", async () => {
+  const { store } = await newStore();
+  const listed = { id: "t1", title: "Before", updated_at: "1" };
+  await store.save(ANN.user_id, viewPath("t1"), { thread: { ...listed, messages: [] } });
+  const saved = (await store.versions(ANN.user_id))?.get("t1");
+  assert.equal(saved, threadVersion(listed));
+  assert.notEqual(saved, threadVersion({ ...listed, title: "After" }));
 });
 
 test("search results and other filters are not saved", async () => {

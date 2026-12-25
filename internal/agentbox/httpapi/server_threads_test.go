@@ -801,7 +801,7 @@ func TestHTTPPublicThreadLinkLifecycleIsReadOnlyAndTokenScoped(t *testing.T) {
 	if publicView.Code != http.StatusOK || publicView.Header().Get("Cache-Control") != "no-store" || !strings.Contains(publicView.Body.String(), "HTTP public marker") || !strings.Contains(publicView.Body.String(), message.Assets[0].ID) || !strings.Contains(publicView.Body.String(), `"preview_path"`) {
 		t.Fatalf("public view status=%d cache=%q body=%s", publicView.Code, publicView.Header().Get("Cache-Control"), publicView.Body.String())
 	}
-	for _, forbidden := range []string{"tenant_id", "owner_user_id", "created_by_user_id", "created_by_key_id", "storage_key", "token_hash"} {
+	for _, forbidden := range []string{"tenant_id", "owner_user_id", "created_by_user_id", "created_by_key_id", "posted_via", "storage_key", "token_hash"} {
 		if strings.Contains(publicView.Body.String(), forbidden) {
 			t.Fatalf("public HTTP payload leaked %q: %s", forbidden, publicView.Body.String())
 		}

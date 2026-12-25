@@ -17,7 +17,7 @@ export type SavedPerson = {
 export type SavedCopy = { data: unknown; savedAt: number };
 
 /** What is known about a thread without reading its text. */
-type ThreadNote = { updatedAt?: string; openedAt?: number };
+type ThreadNote = { version?: string; openedAt?: number };
 
 type ThreadList = { threads?: { id: string }[] };
 
@@ -35,6 +35,11 @@ const THREADS = "threads";
 const STORES = [PEOPLE, COPIES, THREADS];
 /** Key of the one record in the people store. */
 const CURRENT = "current";
+
+/** Tells whether a saved thread is still as the board lists it. Renaming doesn't change `updated_at`. */
+export function threadVersion({ updated_at, title }: { updated_at?: string; title?: string }) {
+  return `${updated_at} ${title}`;
+}
 
 function threadOf(url: string) {
   return THREAD_PATH.exec(url)?.[1];
@@ -151,8 +156,8 @@ export class OfflineStore {
       if (VIEW_PATH.test(url)) {
         const key = [userId, threadOf(url)!];
         const note = await answer<ThreadNote | undefined>(threads.get(key));
-        const updatedAt = (data as { thread?: { updated_at?: string } }).thread?.updated_at;
-        threads.put({ ...note, updatedAt } satisfies ThreadNote, key);
+        const version = threadVersion((data as { thread?: { updated_at?: string; title?: string } }).thread ?? {});
+        threads.put({ ...note, version } satisfies ThreadNote, key);
       }
       await answer(copies.put({ data, savedAt: Date.now() } satisfies SavedCopy, [userId, url]));
     });
@@ -188,11 +193,11 @@ export class OfflineStore {
     });
   }
 
-  /** The `updated_at` of each saved thread, by thread ID. Nothing if this browser can't save. */
+  /** The `threadVersion` of each saved thread, by thread ID. Nothing if this browser can't save. */
   versions(userId: string) {
     return this.runFor(userId, "readonly", async ({ threads }) => {
       const [keys, notes] = await Promise.all([answer(threads.getAllKeys()), answer<ThreadNote[]>(threads.getAll())]);
-      return new Map(notes.map((note, index) => [decodeURIComponent((keys[index] as string[])[1]), note.updatedAt]));
+      return new Map(notes.map((note, index) => [decodeURIComponent((keys[index] as string[])[1]), note.version]));
     });
   }
 

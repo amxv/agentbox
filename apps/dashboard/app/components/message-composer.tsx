@@ -109,7 +109,19 @@ export function PostFields({ post, placeholder, textRef, textClassName }: {
             A saved draft can&apos;t keep its files. Add {post.lostFileNames.length === 1 ? "this one" : "these"} again:{" "}
             <span className="text-muted-foreground">{post.lostFileNames.join(", ")}</span>
           </p>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Dismiss the note about files" onClick={post.forgetLostFiles}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Dismiss the note about files" onClick={post.forgetMissingFiles}>
+            <XIcon />
+          </Button>
+        </div>
+      ) : null}
+
+      {post.uploadedFileNames.length > 0 ? (
+        <div className="flex shrink-0 items-center gap-3 rounded-xl border bg-secondary/40 py-2 pr-2 pl-4 text-[13.5px]/relaxed" role="status">
+          <p className="min-w-0 flex-1 break-words">
+            Already uploaded, and part of this post:{" "}
+            <span className="text-muted-foreground">{post.uploadedFileNames.join(", ")}</span>
+          </p>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Leave out the uploaded files" title="Leave out" disabled={post.busy !== null} onClick={post.forgetMissingFiles}>
             <XIcon />
           </Button>
         </div>

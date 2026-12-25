@@ -22,8 +22,7 @@ import {
   createDashboardThread,
   postDashboardMessage,
   uploadDashboardFiles,
-  WriteError,
-  type UploadedAsset
+  WriteError
 } from "./agentbox-write";
 import { usePanelSession } from "./panel-session";
 import { clearShares, forgetShares, loadSharedFiles } from "./shares";
@@ -56,7 +55,8 @@ export type PostDraftState = ReturnType<typeof usePostDraft>;
  * the same new thread if that part already worked.
  *
  * Files are kept only for as long as the tab, except those that were shared
- * from another app. A restored draft finds them again.
+ * from another app. A restored draft finds them again. Files that the last try
+ * had uploaded are not needed again, because their uploads are kept.
  *
  * Render it only once the session has loaded, and key the component by slot,
  * because the saved draft is read once.
@@ -72,7 +72,6 @@ export function usePostDraft(slot: string) {
   const [findingFiles, setFindingFiles] = useState(draft.fileNames.length > 0);
   const [busy, setBusy] = useState<"creating" | "posting" | null>(null);
   const [error, setError] = useState<{ title: string; detail: string } | null>(null);
-  const uploads = useRef<UploadedAsset[] | null>(null);
   const running = useRef(false);
 
   const findDraftFiles = useEffectEvent(async () => {
@@ -102,14 +101,13 @@ export function usePostDraft(slot: string) {
   }
 
   function edit(changes: Partial<Pick<PostDraft, "title" | "body">>) {
-    const next = save(editDraft(draft, changes));
-    if (!next.postKey) uploads.current = null;
+    save(editDraft(draft, changes));
   }
 
-  function changeFiles(next: File[]) {
+  /** `missing` are the names of files that are still to be chosen again. */
+  function changeFiles(next: File[], missing: string[]) {
     setFiles(next);
-    uploads.current = null;
-    save(editDraft(draft, { fileNames: next.map((file) => file.name) }));
+    save(editDraft(draft, { fileNames: [...missing, ...next.map((file) => file.name)] }));
   }
 
   async function run<T>(kind: "creating" | "posting", work: () => Promise<T>): Promise<T | undefined> {
@@ -174,21 +172,20 @@ export function usePostDraft(slot: string) {
   function post() {
     return run("posting", async () => {
       const { current, threadId } = await ensureThread(draft);
-      uploads.current ??= await uploadDashboardFiles(threadId, files);
+      const uploads = current.uploads ?? await uploadDashboardFiles(threadId, files);
       // Saved before sending, so that a reload in the middle still repeats this request.
       const postKey = current.postKey ?? crypto.randomUUID();
-      save({ ...current, postKey });
+      const sent = save({ ...current, postKey, uploads: uploads.length > 0 ? uploads : undefined });
       try {
-        const message = await postDashboardMessage(threadId, current.body, uploads.current, postKey);
-        uploads.current = null;
+        const message = await postDashboardMessage(threadId, sent.body, uploads, postKey);
         setDraft(EMPTY_DRAFT);
         setFiles([]);
         if (storageKey) withStorage((storage) => removePostedDraft(storage, storageKey, postKey));
         void forgetShares(current.shareIds);
         return { threadId, messageId: message.id };
       } catch (err) {
-        if (err instanceof WriteError && needsNewUploads(err.code)) uploads.current = null;
-        if (err instanceof WriteError && err.code === "IDEMPOTENCY_KEY_REUSED") save({ ...current, postKey: undefined });
+        if (err instanceof WriteError && needsNewUploads(err.code)) save({ ...sent, uploads: undefined });
+        if (err instanceof WriteError && err.code === "IDEMPOTENCY_KEY_REUSED") save({ ...sent, postKey: undefined });
         throw err;
       }
     });
@@ -209,29 +206,33 @@ export function usePostDraft(slot: string) {
 
   function discard() {
     void forgetShares(draft.shareIds);
-    uploads.current = null;
     setFiles([]);
     setError(null);
     save(EMPTY_DRAFT);
   }
+
+  const missing = findingFiles ? [] : missingFiles(draft.fileNames, files);
+  const uploadedFileNames = draft.uploads ? missing : [];
 
   return {
     title: draft.title,
     body: draft.body,
     files,
     /** Names of files chosen before a reload, which have to be chosen again. */
-    lostFileNames: findingFiles ? [] : missingFiles(draft.fileNames, files),
+    lostFileNames: draft.uploads ? [] : missing,
+    /** Names of files that are no longer here, but that the last try had uploaded. They are part of the next one. */
+    uploadedFileNames,
     /** The thread exists already, and only its first post is missing. */
     threadCreated: Boolean(draft.threadId),
-    hasContent: Boolean(draft.body.trim()) || files.length > 0,
+    hasContent: Boolean(draft.body.trim()) || files.length > 0 || uploadedFileNames.length > 0,
     hasDraft: Boolean(draft.body.trim()) || draft.fileNames.length > 0,
     busy: busy ?? (findingFiles ? "finding files" as const : null),
     error,
     setTitle: (title: string) => edit({ title }),
     setBody: (body: string) => edit({ body }),
-    addFiles: (added: File[]) => { if (added.length > 0) changeFiles([...files, ...added]); },
-    removeFile: (index: number) => changeFiles(files.filter((_, fileIndex) => fileIndex !== index)),
-    forgetLostFiles: () => changeFiles(files),
+    addFiles: (added: File[]) => { if (added.length > 0) changeFiles([...files, ...added], missingFiles(missing, added)); },
+    removeFile: (index: number) => changeFiles(files.filter((_, fileIndex) => fileIndex !== index), missing),
+    forgetMissingFiles: () => changeFiles(files, []),
     post,
     createEmpty,
     moveTo,

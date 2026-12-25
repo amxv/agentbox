@@ -22,8 +22,9 @@ type ReaderStateChange struct {
 	Muted    *bool `json:"muted"`
 }
 
-// PostedVia is how a message was posted. Rules about a person's own posts use
-// it, because an agent posts under the same user ID as the person it acts for.
+// PostedVia is how a message was posted, or a thread started. Rules about a
+// person's own posts use it, because an agent posts under the same user ID as
+// the person it acts for.
 type PostedVia string
 
 const (
@@ -39,6 +40,7 @@ func (v PostedVia) ByHand() bool {
 }
 
 // PostedVia returns the origin of messages posted with this authentication.
+// postedViaSelect in the db package tells the same for older rows.
 func (a AuthContext) PostedVia() PostedVia {
 	switch a.SubjectType {
 	case AuthSubjectUserSession:

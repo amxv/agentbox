@@ -1,5 +1,8 @@
 import type { Share } from "./pending-shares";
 
+/** A finished upload, ready to be attached to a post. */
+export type UploadedAsset = { upload_id: string };
+
 /**
  * What a person has typed but not posted yet, for one thread or for a new one.
  *
@@ -20,6 +23,8 @@ export type PostDraft = {
   threadKey?: string;
   /** Idempotency key for the post. */
   postKey?: string;
+  /** The files as the last try sent them. Only the same uploads repeat the same post. */
+  uploads?: UploadedAsset[];
 };
 
 type DraftStorage = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
@@ -44,11 +49,14 @@ export function isDraftEmpty(draft: PostDraft) {
   return !draft.title.trim() && !draft.body.trim() && draft.fileNames.length === 0 && !draft.threadId;
 }
 
-/** Applies an edit. Changed content is a new request, so it no longer carries the old one's key. */
+/** Applies an edit. Changed content is a new request, so it no longer carries the old one's key and uploads. */
 export function editDraft(draft: PostDraft, changes: Partial<Pick<PostDraft, "title" | "body" | "fileNames">>): PostDraft {
   const next = { ...draft, ...changes };
   if (changes.title !== undefined && changes.title !== draft.title) delete next.threadKey;
-  if (changes.fileNames !== undefined || (changes.body !== undefined && changes.body !== draft.body)) delete next.postKey;
+  if (changes.fileNames !== undefined || (changes.body !== undefined && changes.body !== draft.body)) {
+    delete next.postKey;
+    delete next.uploads;
+  }
   return next;
 }
 
@@ -108,6 +116,12 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item) => typeof item === "string") : [];
 }
 
+function uploadedAssets(value: unknown): UploadedAsset[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const uploads = value.flatMap((item) => optionalString(item?.upload_id) ? [{ upload_id: item.upload_id as string }] : []);
+  return uploads.length > 0 ? uploads : undefined;
+}
+
 function parseDraft(raw: string | null): PostDraft {
   try {
     const value = JSON.parse(raw ?? "null");
@@ -119,7 +133,8 @@ function parseDraft(raw: string | null): PostDraft {
       shareIds: strings(value.shareIds).length > 0 ? strings(value.shareIds) : undefined,
       threadId: optionalString(value.threadId),
       threadKey: optionalString(value.threadKey),
-      postKey: optionalString(value.postKey)
+      postKey: optionalString(value.postKey),
+      uploads: uploadedAssets(value.uploads)
     };
   } catch {
     return EMPTY_DRAFT;
@@ -135,10 +150,10 @@ export function needsNewUploads(errorCode: string | undefined) {
   return errorCode !== undefined && errorCode.startsWith("UPLOAD_") && errorCode !== "UPLOAD_FINALIZING";
 }
 
-/** Reads a draft back after a reload. Its files are gone, so a post that had files can't be repeated as it was. */
+/** Reads a draft back after a reload. A post with files can be repeated as it was only if they had all been uploaded. */
 export function restoreDraft(storage: DraftStorage, key: string): PostDraft {
   const draft = parseDraft(storage.getItem(key));
-  return draft.fileNames.length > 0 ? { ...draft, postKey: undefined } : draft;
+  return draft.fileNames.length > 0 && !draft.uploads ? { ...draft, postKey: undefined } : draft;
 }
 
 export function storeDraft(storage: DraftStorage, key: string, draft: PostDraft) {

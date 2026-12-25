@@ -52,10 +52,16 @@ export function writeCache(url: string, data: unknown) {
   }
 }
 
-/** Drops every entry whose URL starts with a prefix, so stale lists are not shown after a change. */
+/**
+ * Drops every entry whose URL starts with a prefix, so stale lists are not
+ * shown after a change. An answer that is still on its way may be from before
+ * the change, so it is not kept either, here or on the device.
+ */
 export function dropCached(prefix: string) {
-  for (const url of entries.keys()) {
-    if (url.startsWith(prefix)) entries.delete(url);
+  for (const known of [entries, inflight]) {
+    for (const url of known.keys()) {
+      if (url.startsWith(prefix)) known.delete(url);
+    }
   }
 }
 
@@ -90,13 +96,14 @@ async function request<T>(url: string): Promise<T> {
 export function fetchCached<T>(url: string, signal?: AbortSignal): Promise<T> {
   let pending = inflight.get(url) as Promise<T> | undefined;
   if (!pending) {
-    pending = request<T>(url)
+    const started: Promise<T> = request<T>(url)
       .then((data) => {
-        writeCache(url, data);
+        if (inflight.get(url) === started) writeCache(url, data);
         return data;
       })
-      .finally(() => inflight.delete(url));
-    inflight.set(url, pending);
+      .finally(() => { if (inflight.get(url) === started) inflight.delete(url); });
+    inflight.set(url, started);
+    pending = started;
   }
   if (!signal) return pending;
   return new Promise<T>((resolve, reject) => {

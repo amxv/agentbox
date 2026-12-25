@@ -1,6 +1,6 @@
 "use client";
 
-import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, GlobeIcon, LockIcon, PlusIcon, SearchIcon, Share2Icon, XIcon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, ClipboardListIcon, GlobeIcon, LockIcon, PlusIcon, SearchIcon, Share2Icon, Trash2Icon, XIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
@@ -28,6 +28,7 @@ import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } fro
 import { NeedsConnection, SavedCopyNotice } from "../components/saved-copy-notice";
 import { saveNewestThreads } from "../components/save-newest";
 import { isShareWaiting, receiveShares } from "../components/shares";
+import { forgetDeletedThread, lastDeletedThread, restoreThread, type DeletedThread } from "../components/thread-changes";
 import { ThreadSourceIcon, NamedIcon } from "../components/thread-source-icon";
 import { useOffline } from "../components/use-offline";
 import { usePostDraft } from "../components/use-post-draft";
@@ -36,11 +37,13 @@ import { SHARE_PARAM } from "@/lib/pending-shares";
 import { NEW_THREAD_SLOT, SHARED_SLOT } from "@/lib/post-draft";
 import { previewLine } from "@/lib/preview-line";
 import { shortRelativeTime } from "@/lib/relative-time";
-import { threadSource } from "@/lib/thread-source";
+import { isFromCli, threadSource, type PostedVia } from "@/lib/thread-source";
+import { TRASH_DAYS } from "@/lib/trash";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../components/busy-label";
 import { MonoValue, PanelMain } from "../components/panel-shell";
 import { ThreadPicker } from "./thread-picker";
+import { TrashList, TrashNoticeBar, type TrashNotice } from "./trash-list";
 
 type Thread = {
   id: string;
@@ -49,10 +52,13 @@ type Thread = {
   created_by: string;
   created_by_user_display_name?: string;
   created_by_actor_name?: string;
+  posted_via?: PostedVia;
   message_count?: number;
   /** Start of the last message, on one line. Empty when that message has only files. */
   last_message_preview?: string;
   reader?: ReaderState;
+  /** Only in the trash. */
+  deleted_at?: string;
   visibility_summary: {
     owned_by_me: boolean;
     private: boolean;
@@ -69,7 +75,7 @@ type Team = {
   name: string;
 };
 
-type BoardFilter = "all" | "private" | "shared" | "public" | "archived" | `team:${string}`;
+type BoardFilter = "all" | "private" | "shared" | "public" | "archived" | "trash" | `team:${string}`;
 
 type ThreadPageInfo = {
   limit: number;
@@ -115,7 +121,7 @@ function appendUniqueThreads(current: Thread[], incoming: Thread[]) {
 }
 
 function threadVersion(thread?: Thread) {
-  return thread ? `${thread.id}:${thread.updated_at}` : "";
+  return thread ? `${thread.id}:${thread.deleted_at ?? thread.updated_at}` : "";
 }
 
 /** Who can open a thread besides its owner, in words. Private and public have icons instead. */
@@ -168,6 +174,11 @@ export function BoardView() {
   const [needsConnection, setNeedsConnection] = useState(false);
   const [markingRead, setMarkingRead] = useState(false);
   const [markReadResult, setMarkReadResult] = useState<{ error?: string } | null>(null);
+  const [trashNotice, setTrashNotice] = useState<TrashNotice | null>(() => {
+    const thread = lastDeletedThread();
+    return thread && { kind: "deleted", thread };
+  });
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const now = useNow();
   const requestGeneration = useRef(0);
@@ -177,6 +188,8 @@ export function BoardView() {
   const latestCheckInFlight = useRef<Promise<void> | null>(null);
   const inactiveSince = useRef<number | null>(null);
   const lastAutoRefreshAt = useRef(0);
+
+  useEffect(forgetDeletedThread, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -407,6 +420,13 @@ export function BoardView() {
     setThreads([]);
     setThreadPage(initialThreadPage);
     setSavedAt(undefined);
+    setTrashNotice(null);
+    setRestoreError(null);
+    if (filter === "trash") {
+      // Deleted threads can't be searched.
+      setSearchQuery("");
+      setSubmittedQuery("");
+    }
     setActiveFilter(filter);
   }
 
@@ -430,6 +450,20 @@ export function BoardView() {
     setComposer(null);
     setShareWaiting(userId !== undefined && isShareWaiting(userId));
     forgetShareInAddress();
+  }
+
+  async function restore(thread: DeletedThread) {
+    setRestoreError(null);
+    try {
+      await restoreThread(thread.id);
+      // A refresh that is already under way may have been answered before the change.
+      await refreshInFlight.current;
+      await refreshThreadsSilently();
+      setTrashNotice({ kind: "restored", thread });
+    } catch (err) {
+      if (err instanceof UnauthorizedError) router.replace(loginPathForCurrentPage());
+      else setRestoreError(err instanceof Error ? err.message : String(err));
+    }
   }
 
   async function markAllRead() {
@@ -494,7 +528,8 @@ export function BoardView() {
                 id="thread-search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search titles and messages"
+                placeholder={activeFilter === "trash" ? "The trash can't be searched" : "Search titles and messages"}
+                disabled={activeFilter === "trash"}
                 aria-label="Search thread titles and message bodies"
                 type="search"
                 className="text-[15px] [&::-webkit-search-cancel-button]:hidden"
@@ -528,7 +563,7 @@ export function BoardView() {
                 if (next) selectFilter(next);
               }}
             >
-              {/* Teams can make this longer than a phone is wide. Archived stays outside, so it is always in reach. */}
+              {/* Teams can make this longer than a phone is wide. Archived and the trash stay outside, so they are always in reach. */}
               <div className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto sm:gap-1 py-0.5 pr-5 pl-1 [mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] [scrollbar-width:none]">
                 {([
                   ["all", "All"],
@@ -545,6 +580,10 @@ export function BoardView() {
               <ToggleGroupItem value="archived" aria-label="Archived" title="Archived threads">
                 <ArchiveIcon data-icon="inline-start" />
                 <span className="hidden sm:inline">Archived</span>
+              </ToggleGroupItem>
+              <ToggleGroupItem value="trash" aria-label="Trash" title="Deleted threads">
+                <Trash2Icon data-icon="inline-start" />
+                <span className="hidden sm:inline">Trash</span>
               </ToggleGroupItem>
             </ToggleGroup>
             {submittedQuery ? (
@@ -564,6 +603,21 @@ export function BoardView() {
       ) : null}
 
       {savedAt !== undefined ? <SavedCopyNotice savedAt={savedAt} /> : null}
+
+      {restoreError ? (
+        <Alert variant="destructive" role="status">
+          <AlertTitle>Could not restore the thread</AlertTitle>
+          <AlertDescription>{restoreError}</AlertDescription>
+        </Alert>
+      ) : null}
+      {trashNotice ? (
+        <TrashNoticeBar
+          key={trashNotice.kind}
+          notice={trashNotice}
+          onUndo={() => restore(trashNotice.thread)}
+          onDismiss={() => setTrashNotice(null)}
+        />
+      ) : null}
 
       {shareFailed ? (
         <Alert variant="destructive">
@@ -610,7 +664,7 @@ export function BoardView() {
                   ? "No threads match this search"
                   : activeFilter === "all"
                     ? "The board is empty"
-                    : activeFilter === "archived" ? "No archived threads" : "No threads match this filter"}
+                    : activeFilter === "archived" ? "No archived threads" : activeFilter === "trash" ? "The trash is empty" : "No threads match this filter"}
               </EmptyTitle>
               <EmptyDescription>
                 {submittedQuery
@@ -619,7 +673,9 @@ export function BoardView() {
                     ? "Start a thread, or connect an agent and have it post here."
                     : activeFilter === "archived"
                       ? "Archive a thread from its page to move it here. A new post brings it back."
-                      : "Choose another visibility filter or create a private thread."}
+                      : activeFilter === "trash"
+                        ? `Threads you delete stay here for ${TRASH_DAYS} days before they are removed for good.`
+                        : "Choose another visibility filter or create a private thread."}
               </EmptyDescription>
             </EmptyHeader>
             {!submittedQuery && activeFilter === "all" ? (
@@ -629,7 +685,8 @@ export function BoardView() {
             ) : null}
           </Empty>
         ) : null}
-        {!loading && !error && threads.length > 0 ? (
+        {!loading && !error && threads.length > 0 && activeFilter === "trash" ? <TrashList threads={threads} onRestore={restore} /> : null}
+        {!loading && !error && threads.length > 0 && activeFilter !== "trash" ? (
           <ol className="border-t">
             {threads.map((thread) => <ThreadRow thread={thread} now={now} key={thread.id} />)}
           </ol>
@@ -650,8 +707,10 @@ function ThreadRow({ thread, now }: { thread: Thread; now: number }) {
   const unread = unreadPosts(thread);
   const count = thread.message_count ?? 0;
   const audience = audienceLabel(thread);
-  // A source with an icon is not also spelled out. Any other name stays in words.
-  const source = threadSource(thread.created_by_actor_name ?? thread.created_by);
+  // A source with an icon is not also spelled out. Any other name stays in
+  // words, with the CLI icon beside it if it is the name of an API key.
+  const actor = thread.created_by_actor_name ?? thread.created_by;
+  const source = threadSource(actor);
   const author = source
     ? thread.created_by_user_display_name?.trim()
     : attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by);
@@ -683,7 +742,7 @@ function ThreadRow({ thread, now }: { thread: Thread; now: number }) {
         <div className="flex items-baseline gap-x-4 text-[12.5px]">
           <p className="flex min-w-0 flex-1 items-center gap-x-1.5">
             {author ? <span className="truncate">{author}</span> : null}
-            {source ? <ThreadSourceIcon source={source} /> : null}
+            {source ? <ThreadSourceIcon source={source} /> : isFromCli(actor, thread.posted_via) ? <ThreadSourceIcon source="cli" /> : null}
             {audience ? <><Dot /><span className="max-w-1/2 shrink-0 truncate">{audience}</span></> : null}
             {thread.visibility_summary.private ? <NamedIcon name="Private"><LockIcon /></NamedIcon> : null}
             {thread.visibility_summary.public ? <NamedIcon name="Public" className="text-signal"><GlobeIcon /></NamedIcon> : null}

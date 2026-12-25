@@ -1,6 +1,9 @@
 package types
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // CodedError is a failure whose message was written for the caller. REST and
 // MCP show it as it is. Any other error reaches the caller as a generic server
@@ -28,6 +31,19 @@ func (e CodedError) Unwrap() error {
 // error.
 func InvalidArgument(message string) error {
 	return CodedError{Code: "INVALID_ARGUMENT", Message: message}
+}
+
+// FileTooLargeMessage names the largest file that is accepted, in a unit that a
+// person can compare with what their device shows.
+func FileTooLargeMessage(limit int64) string {
+	size := fmt.Sprintf("%d bytes", limit)
+	switch {
+	case limit >= 1<<20:
+		size = fmt.Sprintf("%.4g MB", float64(limit)/(1<<20))
+	case limit >= 1<<10:
+		size = fmt.Sprintf("%.4g KB", float64(limit)/(1<<10))
+	}
+	return "File is too large. The limit is " + size + "."
 }
 
 // CallerError returns the part of err that is safe and useful to show the

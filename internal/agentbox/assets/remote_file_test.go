@@ -367,7 +367,7 @@ func TestFailedDownloadsTellTheCallerWhatWasWrongWithTheLink(t *testing.T) {
 		"HTTP failure":    {url: "/missing", want: "download_url returned HTTP status 404."},
 		"broken transfer": {url: "/cut", want: "download_url could not be downloaded."},
 		"slow":            {url: "/slow", want: "Downloading download_url timed out."},
-		"too large":       {url: "/file", want: "File is too large. Max size is 8 bytes."},
+		"too large":       {url: "/file", want: "File is too large. The limit is 8 bytes."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			answers := staticAnswers("files.example")

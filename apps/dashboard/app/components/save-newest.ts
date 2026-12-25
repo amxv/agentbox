@@ -1,5 +1,6 @@
 "use client";
 
+import { threadVersion } from "@/lib/offline-store";
 import { fetchToSave, UnauthorizedError } from "./api-cache";
 import { NoAnswerError } from "./api-fetch";
 import { threadViewPath } from "./api-paths";
@@ -9,7 +10,7 @@ import { pruneSavedThreads, savedVersions } from "./saved-copies";
 const NEWEST_THREADS = 30;
 const PARALLEL_FETCHES = 2;
 
-type ListedThread = { id: string; updated_at: string };
+type ListedThread = { id: string; title: string; updated_at: string };
 
 let waiting: ListedThread[] | null = null;
 let running = false;
@@ -36,7 +37,7 @@ export async function saveNewestThreads(listed: ListedThread[]) {
 async function saveThreads(threads: ListedThread[]) {
   const versions = await savedVersions();
   if (!versions) return;
-  const changed = threads.filter(({ id, updated_at }) => versions.get(id) !== updated_at);
+  const changed = threads.filter((thread) => versions.get(thread.id) !== threadVersion(thread));
   let stopped = false;
   await Promise.all(Array.from({ length: PARALLEL_FETCHES }, async () => {
     for (let thread = changed.shift(); thread && !stopped; thread = changed.shift()) {

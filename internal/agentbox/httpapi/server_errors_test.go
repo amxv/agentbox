@@ -271,7 +271,7 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		message string
 	}{
 		{"empty title", rest("POST", "/api/threads", `{"title":""}`), 400, "INVALID_ARGUMENT", "title is required."},
-		{"long title", rest("POST", "/api/threads", `{"title":"`+strings.Repeat("x", 201)+`"}`), 400, "INVALID_ARGUMENT", "title must be at most 200 characters."},
+		{"long title", rest("POST", "/api/threads", `{"title":"`+strings.Repeat("x", 201)+`"}`), 400, "INVALID_ARGUMENT", "The title is too long. Use at most 200 characters."},
 		{"NUL in title", rest("POST", "/api/threads", `{"title":"a\u0000b"}`), 400, "INVALID_ARGUMENT", "title contains a NUL character"},
 		{"NUL in first message", rest("POST", "/api/threads", `{"title":"a","initial_message":"a\u0000b"}`), 400, "INVALID_ARGUMENT", "body contains a NUL character"},
 		{"NUL in body", rest("POST", messages, `{"body":"a\u0000b"}`), 400, "INVALID_ARGUMENT", "body contains a NUL character"},
@@ -287,12 +287,12 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		{"JSON over the limit", rest("POST", "/api/threads", tooBig), 413, "PAYLOAD_TOO_LARGE", "1 MB (1048576 bytes)"},
 		{"strict JSON over the limit", rest("POST", messages, tooBig), 413, "PAYLOAD_TOO_LARGE", "1 MB (1048576 bytes)"},
 		{"padding over the limit", rest("POST", messages, `{"body":"x"}`+strings.Repeat(" ", 1_200_000)), 413, "PAYLOAD_TOO_LARGE", "1 MB (1048576 bytes)"},
-		{"file over the limit", upload("x", 1025), 413, "PAYLOAD_TOO_LARGE", "File is too large. Max size is 1024 bytes."},
-		{"form over the limit", upload("x", 1_200_000), 413, "PAYLOAD_TOO_LARGE", "File is too large. Max size is 1024 bytes."},
+		{"file over the limit", upload("x", 1025), 413, "PAYLOAD_TOO_LARGE", "File is too large. The limit is 1 KB."},
+		{"form over the limit", upload("x", 1_200_000), 413, "PAYLOAD_TOO_LARGE", "File is too large. The limit is 1 KB."},
 		{"broken form", func() *httptest.ResponseRecorder {
 			return send(server, "POST", messages, "multipart/form-data; boundary=x", strings.NewReader("nonsense"))
 		}, 400, "INVALID_ARGUMENT", "multipart/form-data"},
-		{"upload over the limit", rest("POST", "/api/threads/"+thread.Thread.ID+"/uploads", `{"files":[{"file_name":"a","size_bytes":1025,"sha256":"`+strings.Repeat("a", 64)+`"}]}`), 400, "INVALID_ARGUMENT", "File is too large. Max size is 1024 bytes."},
+		{"upload over the limit", rest("POST", "/api/threads/"+thread.Thread.ID+"/uploads", `{"files":[{"file_name":"a","size_bytes":1025,"sha256":"`+strings.Repeat("a", 64)+`"}]}`), 400, "INVALID_ARGUMENT", "File is too large. The limit is 1 KB."},
 		{"upload checksum", rest("POST", "/api/threads/"+thread.Thread.ID+"/uploads", `{"files":[{"file_name":"a","size_bytes":1,"sha256":"abc"}]}`), 400, "INVALID_ARGUMENT", "sha256 must be"},
 		{"key without a name", rest("POST", "/api/keys", `{"name":" "}`), 400, "INVALID_ARGUMENT", "API key name is required."},
 		{"page cursor", rest("GET", "/api/keys?cursor=-1", ""), 400, "INVALID_ARGUMENT", "cursor must be"},
@@ -303,7 +303,7 @@ func TestBadInputNamesTheProblem(t *testing.T) {
 		{"messages of a missing thread", rest("GET", "/api/threads/thr_missing/messages?after=1", ""), 404, "THREAD_NOT_FOUND", "Thread not found."},
 		{"missing thread activity", rest("GET", "/api/threads/thr_missing/activity", ""), 404, "THREAD_NOT_FOUND", "Thread not found."},
 
-		{"tool: long title", tool("create_thread", `{"title":"`+strings.Repeat("x", 201)+`"}`), 0, "INVALID_ARGUMENT", "title must be at most 200 characters."},
+		{"tool: long title", tool("create_thread", `{"title":"`+strings.Repeat("x", 201)+`"}`), 0, "INVALID_ARGUMENT", "The title is too long. Use at most 200 characters."},
 		{"tool: NUL in title", tool("create_thread", `{"title":"a\u0000b"}`), 0, "INVALID_ARGUMENT", "title contains a NUL character"},
 		{"tool: NUL in body", tool("post_message", `{"thread_id":"THREAD","body":"a\u0000b"}`), 0, "INVALID_ARGUMENT", "body contains a NUL character"},
 		{"tool: content type", tool("post_message", `{"thread_id":"THREAD","body":"x","body_content_type":"text/html"}`), 0, "INVALID_ARGUMENT", "body_content_type must be"},

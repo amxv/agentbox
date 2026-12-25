@@ -424,6 +424,7 @@ func (m *MemoryRepository) SearchThreadsPage(_ context.Context, userID string, p
 			CreatedBy:                thread.CreatedBy,
 			CreatedByUserDisplayName: thread.CreatedByUserDisplayName,
 			CreatedByActorName:       thread.CreatedByActorName,
+			PostedVia:                thread.PostedVia,
 			MessageCount:             messageCount,
 			LastMessagePreview:       previewText(lastBody, 180),
 			MatchedSnippets:          matchedSnippets(params.Query, thread.Title, matchedBody),
@@ -652,6 +653,7 @@ func (m *MemoryRepository) CreateThread(_ context.Context, userID string, title 
 		CreatedByKeyID:           optionalString(auth.KeyID),
 		CreatedByUserDisplayName: optionalString(auth.UserDisplayName),
 		CreatedByActorName:       optionalString(auth.ActorName),
+		PostedVia:                auth.PostedVia(),
 		VisibilitySummary:        newPrivateThreadVisibilitySummary(),
 	}
 	m.Threads = append(m.Threads, thread)
@@ -676,6 +678,7 @@ func (m *MemoryRepository) CreateThreadWithMessage(_ context.Context, userID str
 		CreatedByKeyID:           optionalString(auth.KeyID),
 		CreatedByUserDisplayName: optionalString(auth.UserDisplayName),
 		CreatedByActorName:       optionalString(auth.ActorName),
+		PostedVia:                auth.PostedVia(),
 		VisibilitySummary:        newPrivateThreadVisibilitySummary(),
 	}
 	message := types.Message{

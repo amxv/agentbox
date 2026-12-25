@@ -12,6 +12,30 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// postedViaSelect works out how a thread or message was made from who made it.
+// Threads don't record it, and neither do messages from before posted_via.
+func postedViaSelect(row string) string {
+	return `case
+    when ` + row + `.created_by_key_id is not null then (
+      select case when origin_key.purpose = 'raycast' then 'raycast' else 'api_key' end
+      from api_keys origin_key
+      where origin_key.id = ` + row + `.created_by_key_id
+    )
+    when ` + row + `.created_by_actor_name = '` + types.DashboardActorName + `' then 'dashboard'
+    when exists (
+      select 1
+      from oauth_grants origin_grant
+      where origin_grant.user_id = ` + row + `.created_by_user_id
+        and origin_grant.client_name = ` + row + `.created_by_actor_name
+    ) then 'assistant'
+  end`
+}
+
+var (
+	threadPostedViaSelect  = `coalesce(` + postedViaSelect("t") + `, '') as posted_via`
+	messagePostedViaSelect = `coalesce(m.posted_via, ` + postedViaSelect("m") + `, '') as posted_via`
+)
+
 func scanThread(row threadScanner) (types.Thread, error) {
 	var createdAt time.Time
 	var updatedAt time.Time
@@ -37,7 +61,7 @@ func scanThreadWithVisibilityPosition(row threadScanner) (types.Thread, time.Tim
 	var isPublic bool
 	var readerJSON []byte
 	dest := threadScanDest(&thread, &createdAt, &updatedAt)
-	dest = append(dest, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON)
+	dest = append(dest, &thread.PostedVia, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON)
 	if err := row.Scan(dest...); err != nil {
 		return types.Thread{}, time.Time{}, err
 	}
@@ -70,7 +94,7 @@ func scanThreadSummaryWithVisibilityPosition(row threadScanner) (types.Thread, t
 	var readerJSON []byte
 	var deletedAt *time.Time
 	dest := threadScanDest(&thread, &createdAt, &updatedAt)
-	dest = append(dest, &messageCount, &lastMessageBody, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON, &deletedAt)
+	dest = append(dest, &thread.PostedVia, &messageCount, &lastMessageBody, &ownedByMe, &sharedTeamsJSON, &matchedTeamsJSON, &isPublic, &readerJSON, &deletedAt)
 	if err := row.Scan(dest...); err != nil {
 		return types.Thread{}, time.Time{}, err
 	}
@@ -145,7 +169,6 @@ func newPrivateThreadVisibilitySummary() types.ThreadVisibilitySummary {
 func scanMessage(row threadScanner, assets []types.Asset) (types.Message, error) {
 	var createdAt time.Time
 	var bodyContentType *string
-	var postedVia *string
 	var message types.Message
 	err := row.Scan(
 		&message.ID,
@@ -158,10 +181,9 @@ func scanMessage(row threadScanner, assets []types.Asset) (types.Message, error)
 		&message.CreatedByKeyID,
 		&message.CreatedByUserDisplayName,
 		&message.CreatedByActorName,
-		&postedVia,
+		&message.PostedVia,
 		&message.Position,
 	)
-	message.PostedVia = types.PostedVia(valueOrEmpty(postedVia))
 	message.BodyContentType = bodyContentType
 	message.CreatedAt = isoMillis(createdAt)
 	if assets == nil {

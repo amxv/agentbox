@@ -377,7 +377,7 @@ func (s *Server) postMessageMultipart(w http.ResponseWriter, r *http.Request, au
 }
 
 func fileTooLarge(limit int64) error {
-	return types.CodedError{Code: "PAYLOAD_TOO_LARGE", Message: "File is too large. Max size is " + strconv.FormatInt(limit, 10) + " bytes."}
+	return types.CodedError{Code: "PAYLOAD_TOO_LARGE", Message: types.FileTooLargeMessage(limit)}
 }
 
 func (s *Server) assetDownloadURL(w http.ResponseWriter, r *http.Request) {

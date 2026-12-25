@@ -22,7 +22,7 @@ func CreateThreadTitle(title string) error {
 		return err
 	}
 	if utf8.RuneCountInString(title) > maxThreadTitleCharacters {
-		return types.InvalidArgument("title must be at most " + strconv.Itoa(maxThreadTitleCharacters) + " characters.")
+		return types.InvalidArgument("The title is too long. Use at most " + strconv.Itoa(maxThreadTitleCharacters) + " characters.")
 	}
 	return nil
 }

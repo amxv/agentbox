@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
   ChevronDownIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
@@ -32,10 +30,11 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { firstNewPost } from "@/lib/new-posts";
+import { isFromCli, type PostedVia } from "@/lib/thread-source";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../../components/busy-label";
 import { CopyButton } from "../../components/copy-button";
-import { ThreadLinkMenu } from "../../components/thread-link-menu";
 import { MessageContent } from "./message-content";
 import { MessageMenu } from "./message-menu";
 import { AddPost } from "../../components/add-post";
@@ -43,11 +42,13 @@ import { ApiError, dropCached, fetchCached, fetchOrSaved, readCache, Unauthorize
 import { apiFetch, NoAnswerError } from "../../components/api-fetch";
 import { loginPathForCurrentPage, threadIdFromPath, threadViewPath } from "../../components/api-paths";
 import { useThreadTitle } from "../../components/use-thread-title";
+import { ThreadMenu } from "./thread-menu";
 import { ThreadVisibilityControl } from "./thread-visibility-control";
 import { attributionLabel } from "../../components/attribution";
 import { markThreadShown, shownPosition, updateReaderState, type ReaderState } from "../../components/reader-state";
 import { NeedsConnection, SavedCopyNotice } from "../../components/saved-copy-notice";
 import { noteThreadOpened } from "../../components/saved-copies";
+import { ThreadSourceIcon } from "../../components/thread-source-icon";
 import { useOffline } from "../../components/use-offline";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
@@ -87,8 +88,10 @@ type Message = {
   body_content_type?: string | null;
   created_at: string;
   assets: Asset[];
+  created_by_user_id?: string;
   created_by_user_display_name?: string;
   created_by_actor_name?: string;
+  posted_via?: PostedVia;
 };
 
 type Thread = {
@@ -98,6 +101,8 @@ type Thread = {
   created_by: string;
   created_by_user_display_name?: string;
   created_by_actor_name?: string;
+  posted_via?: PostedVia;
+  visibility_summary: { owned_by_me: boolean };
   reader?: ReaderState;
   messages: Message[];
 };
@@ -173,8 +178,9 @@ function scrollToPost(article: HTMLElement) {
 }
 
 /**
- * The posts this person had not seen when the thread was opened. `shown` is
- * how far this tab had shown it before, which a cached copy may not know yet.
+ * The posts this person had not been shown when the thread was opened, which
+ * can include their own. `shown` is how far this tab had shown it before,
+ * which a cached copy may not know yet.
  */
 function unseenMessages(thread: Thread | null | undefined, shown: number) {
   if (!thread?.reader?.unread_count) return [];
@@ -214,7 +220,7 @@ export function ThreadView() {
 
 function OpenThread({ threadId }: { threadId: string }) {
   const router = useRouter();
-  const { loading: sessionLoading } = usePanelSession();
+  const { auth, loading: sessionLoading } = usePanelSession();
   // A link to one post opens the thread there, with that post expanded.
   const linkedMessageId = useSearchParams().get("message");
   const [thread, setThread] = useState<Thread | null>(() => readCache<ThreadViewResponse>(threadViewPath(threadId))?.thread ?? null);
@@ -230,7 +236,9 @@ function OpenThread({ threadId }: { threadId: string }) {
   const [expandedMessages, setExpandedMessages] = useState<Set<string>>(() => initiallyExpanded(thread, linkedMessageId, shownBefore));
   // The "New since you last looked" line stays where it was when the thread
   // opened. Until the server has answered, a cached copy decides.
-  const [firstUnseenId, setFirstUnseenId] = useState<string | undefined>(() => unseenMessages(thread, shownBefore)[0]?.id);
+  const [unseen, setUnseen] = useState<Message[]>(() => unseenMessages(thread, shownBefore));
+  // Until it is known who is reading, their own posts can't be told apart.
+  const firstNewId = sessionLoading ? undefined : firstNewPost(unseen, auth?.user_id)?.id;
   const [answered, setAnswered] = useState(false);
   const [scrollTarget, setScrollTarget] = useState<ScrollTarget | null>(() => linkedMessageId ? { messageId: linkedMessageId, focus: true } : null);
   const [openedLink, setOpenedLink] = useState(linkedMessageId);
@@ -309,7 +317,7 @@ function OpenThread({ threadId }: { threadId: string }) {
       apply(data.thread, options.quiet || Boolean(cached));
       setSavedAt(copySavedAt);
       setNeedsConnection(false);
-      if (!options.quiet) setFirstUnseenId(unseenMessages(data.thread, shownBefore)[0]?.id);
+      if (!options.quiet) setUnseen(unseenMessages(data.thread, shownBefore));
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         router.replace(loginPathForCurrentPage());
@@ -492,6 +500,11 @@ function OpenThread({ threadId }: { threadId: string }) {
     } finally {
       setArchiving(false);
     }
+  }
+
+  function showNewTitle(title: string) {
+    setThread((current) => current && { ...current, title });
+    void loadThread({ quiet: true });
   }
 
   // Bring the linked or just added post to the top. If it isn't in the thread as
@@ -695,12 +708,15 @@ function OpenThread({ threadId }: { threadId: string }) {
             </h1>
             <p className="text-[13px] text-muted-foreground">
               {thread
-                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}`
+                ? `${messageCount} ${messageCount === 1 ? "message" : "messages"}${assetCount ? ` · ${assetCount} ${assetCount === 1 ? "attachment" : "attachments"}` : ""} · Updated ${formatDate(thread.updated_at)}${thread.reader?.archived ? " · Archived" : ""}`
                 : "\u00a0"}
             </p>
             <div className="-mt-1.5 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
               {thread ? (
-                <span>{attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {attributionLabel(thread.created_by_user_display_name, thread.created_by_actor_name, thread.created_by)}
+                  {isFromCli(thread.created_by_actor_name ?? thread.created_by, thread.posted_via) ? <ThreadSourceIcon source="cli" /> : null}
+                </span>
               ) : null}
               <span className="flex min-w-0 items-center gap-0.5">
                 <MonoValue className="text-[11px] text-faint">{thread?.id ?? threadId}</MonoValue>
@@ -728,12 +744,16 @@ function OpenThread({ threadId }: { threadId: string }) {
               onToggle={markdownPreview.toggleAll}
             />
             {thread ? <ThreadVisibilityControl threadId={thread.id} /> : null}
-            {thread ? <ThreadLinkMenu threadId={thread.id} /> : null}
             {thread ? (
-              <Button type="button" size="sm" variant="outline" disabled={archiving} title={thread.reader?.archived ? "Unarchive" : "Archive"} onClick={() => void toggleArchived()}>
-                {thread.reader?.archived ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
-                <span className="sr-only sm:not-sr-only">{thread.reader?.archived ? "Unarchive" : "Archive"}</span>
-              </Button>
+              <ThreadMenu
+                thread={thread}
+                owned={thread.visibility_summary.owned_by_me}
+                archived={thread.reader?.archived ?? false}
+                offline={offline}
+                busy={archiving}
+                onToggleArchived={() => void toggleArchived()}
+                onRenamed={showNewTitle}
+              />
             ) : null}
           </div>
         </header>
@@ -786,7 +806,7 @@ function OpenThread({ threadId }: { threadId: string }) {
             return (
               <Fragment key={message.id}>
                 {/* Not above the first post: there is nothing older to set it apart from. */}
-                {index > 0 && message.id === firstUnseenId ? <NewPostsLine /> : null}
+                {index > 0 && message.id === firstNewId ? <NewPostsLine /> : null}
                 <Collapsible
                   open={isExpanded}
                   onOpenChange={() => toggleMessage(message.id)}
@@ -808,9 +828,12 @@ function OpenThread({ threadId }: { threadId: string }) {
                       render={<button type="button" className="group/trigger -ml-2 flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring touch:min-h-11" />}
                     >
                       <span className="flex min-w-0 flex-col">
-                        <strong className="min-w-0 truncate text-[14.5px] font-[560]">
-                          {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
-                        </strong>
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <strong className="min-w-0 truncate text-[14.5px] font-[560]">
+                            {attributionLabel(message.created_by_user_display_name, message.created_by_actor_name, message.author)}
+                          </strong>
+                          {isFromCli(message.created_by_actor_name ?? message.author, message.posted_via) ? <span className="flex text-muted-foreground"><ThreadSourceIcon source="cli" /></span> : null}
+                        </span>
                         <time className="font-mono text-[11px] tracking-[0.02em] text-muted-foreground sm:hidden" dateTime={message.created_at}>
                           {formatCompactDate(message.created_at)}
                         </time>

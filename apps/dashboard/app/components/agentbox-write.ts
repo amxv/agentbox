@@ -1,3 +1,5 @@
+import type { UploadedAsset } from "@/lib/post-draft";
+
 type UploadIntent = {
   upload_id: string;
   sha256: string;
@@ -8,9 +10,6 @@ type UploadIntent = {
 type UploadIntentResponse = {
   uploads?: UploadIntent[];
 };
-
-/** A finished upload, ready to be attached to a post. */
-export type UploadedAsset = { upload_id: string };
 
 /** A write that Agentbox refused. The code tells apart the failures that a retry has to treat differently. */
 export class WriteError extends Error {

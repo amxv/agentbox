@@ -372,7 +372,7 @@ func authContextForUserSession(session types.UserSession, user types.User) types
 		UserDisplayName: user.DisplayName,
 		SubjectType:     types.AuthSubjectUserSession,
 		ActorID:         session.ID,
-		ActorName:       "Web dashboard",
+		ActorName:       types.DashboardActorName,
 		SessionID:       session.ID,
 		IsOwner:         user.IsOwner,
 	}

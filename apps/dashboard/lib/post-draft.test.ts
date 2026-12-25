@@ -53,7 +53,7 @@ test("the same content keeps its key, and changed content loses it", () => {
   assert.equal(editDraft(draft, { fileNames: ["a.txt"] }).postKey, undefined);
 });
 
-test("a text post can be repeated after a reload, but one with files can't", () => {
+test("a post can be repeated after a reload, unless its files had not all been uploaded", () => {
   const storage = memoryStorage();
   storeDraft(storage, key, { ...EMPTY_DRAFT, body: "B", postKey: "post", threadId: "thr_new" });
   assert.equal(restoreDraft(storage, key).postKey, "post");
@@ -61,6 +61,15 @@ test("a text post can be repeated after a reload, but one with files can't", () 
   storeDraft(storage, key, { ...EMPTY_DRAFT, body: "B", fileNames: ["a.txt"], postKey: "post" });
   assert.equal(restoreDraft(storage, key).postKey, undefined);
   assert.deepEqual(restoreDraft(storage, key).fileNames, ["a.txt"]);
+  const sent = { ...EMPTY_DRAFT, body: "B", fileNames: ["a.txt"], postKey: "post", uploads: [{ upload_id: "upl_1" }] };
+  storeDraft(storage, key, sent);
+  const { postKey, uploads } = restoreDraft(storage, key);
+  assert.deepEqual({ postKey, uploads }, { postKey: "post", uploads: [{ upload_id: "upl_1" }] });
+  // Another post than the one that was sent.
+  assert.equal(editDraft(sent, { body: "B2" }).uploads, undefined);
+  assert.equal(editDraft(sent, { fileNames: ["a.txt", "b.txt"] }).uploads, undefined);
+  storage.setItem(key, JSON.stringify({ ...sent, uploads: [null, 7] }));
+  assert.equal(restoreDraft(storage, key).postKey, undefined);
 });
 
 test("posting clears only the draft that was posted", () => {

@@ -269,7 +269,7 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 			return nil, nil, nil, "", uploadFinalizing(nil)
 		}
 		if !ok || upload.ConsumedAt != nil || upload.Status != "pending" || !sha256HexPattern.MatchString(upload.ExpectedSHA256) {
-			return nil, nil, nil, "", CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "Upload was not found, is not pending, or has already been used."}
+			return nil, nil, nil, "", CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "An uploaded file was not found, or was already used in another post. Upload it again."}
 		}
 		targets = append(targets, types.UploadFinalizationTarget{
 			UploadID:        id,
@@ -282,7 +282,7 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 		return nil, nil, nil, "", uploadFinalizing(err)
 	}
 	if errors.Is(err, types.ErrPendingUploadUnavailable) || errors.Is(err, types.ErrThreadNotFound) {
-		return nil, nil, nil, "", CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "One or more uploads expired, changed, or lost authorization before finalization.", Err: err}
+		return nil, nil, nil, "", CodedError{Code: "UPLOAD_UNAVAILABLE", Message: "An uploaded file expired before it was posted. Upload it again.", Err: err}
 	}
 	if err != nil {
 		return nil, nil, nil, "", err
@@ -342,7 +342,7 @@ func (s *Service) finalizePendingUploads(ctx context.Context, auth types.AuthCon
 }
 
 func uploadFinalizing(cause error) error {
-	return CodedError{Code: "UPLOAD_FINALIZING", Message: "One or more uploads are already being finalized.", Err: cause}
+	return CodedError{Code: "UPLOAD_FINALIZING", Message: "An earlier try is still attaching these files. Wait a moment, then try again.", Err: cause}
 }
 
 func verifyUploadObject(upload types.PendingUpload, metadata assets.ObjectMetadata) error {

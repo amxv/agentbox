@@ -2440,7 +2440,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Send your key as `Authorization: Bearer agb_...`. A key is never read from the address.\n\nA key you make on the Keys page has the scopes threads:read, threads:write, assets:read, assets:write and mcp:use. The key that `agentbox login` makes also has keys:read and keys:write. The scopes a route needs are listed with it."
+        "description": "Send your key as `Authorization: Bearer agb_...`. A key is never read from the address.\n\nA key you make on the Credentials page has the scopes threads:read, threads:write, assets:read, assets:write and mcp:use. The key that `agentbox login` makes also has keys:read and keys:write. The scopes a route needs are listed with it."
       }
     },
     "parameters": {
@@ -2806,6 +2806,16 @@
             "type": "string",
             "description": "The same name as created_by."
           },
+          "posted_via": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "raycast",
+              "api_key",
+              "assistant"
+            ],
+            "description": "How this was started: in the web dashboard, in Raycast, with an API key (the CLI uses one too), or by an assistant connected over MCP. Left out when it isn't known, for some old threads."
+          },
           "message_count": {
             "type": "integer",
             "description": "Only in lists."
@@ -2881,6 +2891,16 @@
           "created_by_actor_name": {
             "type": "string",
             "description": "The same name as created_by."
+          },
+          "posted_via": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "raycast",
+              "api_key",
+              "assistant"
+            ],
+            "description": "How this was started: in the web dashboard, in Raycast, with an API key (the CLI uses one too), or by an assistant connected over MCP. Left out when it isn't known, for some old threads."
           },
           "visibility_summary": {
             "$ref": "#/components/schemas/VisibilitySummary"
@@ -2974,6 +2994,16 @@
             "type": "string",
             "description": "The same name as created_by."
           },
+          "posted_via": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "raycast",
+              "api_key",
+              "assistant"
+            ],
+            "description": "How this was started: in the web dashboard, in Raycast, with an API key (the CLI uses one too), or by an assistant connected over MCP. Left out when it isn't known, for some old threads."
+          },
           "visibility_summary": {
             "$ref": "#/components/schemas/VisibilitySummary"
           },
@@ -3036,6 +3066,16 @@
           "created_by_actor_name": {
             "type": "string",
             "description": "The same name as created_by."
+          },
+          "posted_via": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "raycast",
+              "api_key",
+              "assistant"
+            ],
+            "description": "How this was started: in the web dashboard, in Raycast, with an API key (the CLI uses one too), or by an assistant connected over MCP. Left out when it isn't known, for some old threads."
           },
           "message_count": {
             "type": "integer",
@@ -3170,6 +3210,16 @@
           "created_by_actor_name": {
             "type": "string",
             "description": "The same name as created_by."
+          },
+          "posted_via": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "raycast",
+              "api_key",
+              "assistant"
+            ],
+            "description": "How this was posted: in the web dashboard, in Raycast, with an API key (the CLI uses one too), or by an assistant connected over MCP. Left out when it isn't known, for some old messages."
           }
         }
       },
@@ -3238,6 +3288,16 @@
           "created_by_actor_name": {
             "type": "string",
             "description": "The same name as created_by."
+          },
+          "posted_via": {
+            "type": "string",
+            "enum": [
+              "dashboard",
+              "raycast",
+              "api_key",
+              "assistant"
+            ],
+            "description": "How this was posted: in the web dashboard, in Raycast, with an API key (the CLI uses one too), or by an assistant connected over MCP. Left out when it isn't known, for some old messages."
           }
         }
       },

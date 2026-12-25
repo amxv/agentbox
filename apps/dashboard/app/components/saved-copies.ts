@@ -78,7 +78,7 @@ export async function noteThreadOpened(threadId: string) {
   if (userId) await store.noteOpened(userId, threadId);
 }
 
-/** The `updated_at` of each saved thread, or nothing if saving isn't possible. */
+/** The `threadVersion` of each saved thread, or nothing if saving isn't possible. */
 export async function savedVersions() {
   const userId = await confirmedReader();
   return userId ? store.versions(userId) : undefined;
