@@ -26,6 +26,8 @@ var needsDashboard = []string{
 	"GET /api/push/config",
 	"POST /api/push/subscriptions",
 	"DELETE /api/push/subscriptions",
+	"GET /api/push/settings",
+	"PATCH /api/push/settings",
 	"POST /api/push/test",
 	"GET /api/push/pending",
 	"/api/auth/cli/authorize",

@@ -54,6 +54,7 @@ type MemoryRepository struct {
 	readerStates      map[string]memoryReaderState
 	idempotentWrites  map[string]types.IdempotentWrite
 	PushSubscriptions []types.PushSubscription
+	notifyEveryPost   map[string]bool
 	// Now is the clock for the last notifications. Nil means the real one.
 	Now              func() time.Time
 	Onboarding       []types.OnboardingState

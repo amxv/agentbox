@@ -64,6 +64,8 @@ func (s *Server) routes() []route {
 		{"GET /api/push/config", s.pushConfig},
 		{"POST /api/push/subscriptions", s.savePushSubscription},
 		{"DELETE /api/push/subscriptions", s.deletePushSubscription},
+		{"GET /api/push/settings", s.notificationSettings},
+		{"PATCH /api/push/settings", s.saveNotificationSettings},
 		{"POST /api/push/test", s.sendTestNotification},
 		{"GET /api/push/pending", s.pendingPosts},
 

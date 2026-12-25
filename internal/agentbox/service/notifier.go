@@ -57,7 +57,7 @@ func (n *Notifier) posted(ctx context.Context, threadTitle string, message types
 		return
 	}
 	// Within a minute of the last buzz, the notification on screen is replaced
-	// without a sound. Apple devices would add another one, so they get nothing.
+	// without a sound, unless the person chose to hear about every post. Apple devices would add another one, so they get nothing.
 	buzz := map[string]bool{}
 	subscriptions := []types.PushSubscription{}
 	for _, target := range targets {
@@ -195,6 +195,32 @@ func (s *Service) DeletePushSubscription(ctx context.Context, auth types.AuthCon
 		return err
 	}
 	return s.repo.DeletePushSubscription(ctx, auth.UserID, endpoint)
+}
+
+// NotificationSettings is what a person chose for all of their devices.
+type NotificationSettings struct {
+	// EveryPost asks for a notification about each post. Otherwise there is at
+	// most one per thread and minute.
+	EveryPost bool `json:"every_post"`
+}
+
+func (s *Service) NotificationSettings(ctx context.Context, auth types.AuthContext) (NotificationSettings, error) {
+	if err := requireBrowserSession(auth); err != nil {
+		return NotificationSettings{}, err
+	}
+	everyPost, err := s.repo.NotifiesEveryPost(ctx, auth.UserID)
+	return NotificationSettings{EveryPost: everyPost}, err
+}
+
+func (s *Service) SaveNotificationSettings(ctx context.Context, auth types.AuthContext, everyPost *bool) (NotificationSettings, error) {
+	if err := requireBrowserSession(auth); err != nil {
+		return NotificationSettings{}, err
+	}
+	if everyPost == nil {
+		return NotificationSettings{}, types.InvalidArgument("every_post must be true or false.")
+	}
+	err := s.repo.SetNotifiesEveryPost(ctx, auth.UserID, *everyPost)
+	return NotificationSettings{EveryPost: *everyPost}, err
 }
 
 // PendingPosts returns what waits for the person. It is the one source for the

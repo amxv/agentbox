@@ -63,7 +63,8 @@ var threadNotifiesPredicate = `(
 // ClaimPostNotifications returns the devices of everyone who hears about a new
 // post in a thread. exceptUserID, if any, is left out. One statement decides
 // and records who gets a buzz, so of several posts at the same moment only one
-// gets it. It locks the thread before the rows it writes, in the same order as
+// gets it, except for people who chose to hear about every post. It locks the
+// thread before the rows it writes, in the same order as
 // ManageThreadVisibility, so that the two can't block each other.
 func (r *Repository) ClaimPostNotifications(ctx context.Context, threadID string, exceptUserID string) ([]types.PushTarget, error) {
 	rows, err := r.pool.Query(ctx, `
@@ -88,6 +89,7 @@ with told as (
   set last_notified_at = excluded.last_notified_at
   where thread_reader_states.last_notified_at is null
      or thread_reader_states.last_notified_at <= excluded.last_notified_at - interval '1 minute'
+     or (select u.notify_every_post from users u where u.id = excluded.user_id)
   returning user_id
 )
 select `+pushSubscriptionColumns+`, s.user_id in (select user_id from claimed)
@@ -103,6 +105,17 @@ order by s.created_at, s.id
 		err := row.Scan(&t.ID, &t.UserID, &t.Endpoint, &t.P256dh, &t.Auth, &t.Label, &t.Buzz)
 		return t, err
 	})
+}
+
+func (r *Repository) NotifiesEveryPost(ctx context.Context, userID string) (bool, error) {
+	var everyPost bool
+	err := r.pool.QueryRow(ctx, `select notify_every_post from users where id = $1`, userID).Scan(&everyPost)
+	return everyPost, err
+}
+
+func (r *Repository) SetNotifiesEveryPost(ctx context.Context, userID string, everyPost bool) error {
+	_, err := r.pool.Exec(ctx, `update users set notify_every_post = $2 where id = $1`, userID, everyPost)
+	return err
 }
 
 var pendingPostsQuery = `

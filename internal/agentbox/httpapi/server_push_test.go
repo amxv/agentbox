@@ -83,6 +83,18 @@ func TestNotificationsOverHTTP(t *testing.T) {
 		t.Errorf("received %+v", got)
 	}
 
+	settings := "/api/push/settings"
+	want(call("", http.MethodGet, settings, nil), http.StatusOK, `{"every_post":false}`)
+	want(call("", http.MethodPatch, settings, map[string]any{}), http.StatusBadRequest, "every_post")
+	want(call(key.Key, http.MethodPatch, settings, map[string]any{"every_post": true}), http.StatusForbidden, "BROWSER_SESSION_REQUIRED")
+	want(call(key.Key, http.MethodGet, settings, nil), http.StatusForbidden, "BROWSER_SESSION_REQUIRED")
+	want(call("", http.MethodPatch, settings, map[string]any{"every_post": true}), http.StatusOK, `{"every_post":true}`)
+	want(call("", http.MethodGet, settings, nil), http.StatusOK, `{"every_post":true}`)
+	want(call(key.Key, http.MethodPost, messages, map[string]string{"body": "right after"}), http.StatusCreated, "right after")
+	if got := receiver.Take(); len(got) != 1 || got[0].Notification.Silent {
+		t.Errorf("received %+v for a second post within the minute", got)
+	}
+
 	want(call("", http.MethodDelete, "/api/push/subscriptions", map[string]string{"endpoint": phone.Endpoint}), http.StatusOK, "true")
 	want(call(key.Key, http.MethodPost, messages, map[string]string{"body": "too late"}), http.StatusCreated, "too late")
 	if got := receiver.Take(); len(got) != 0 {

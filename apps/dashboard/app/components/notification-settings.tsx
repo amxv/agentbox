@@ -11,6 +11,8 @@ import { BusyLabel } from "./busy-label";
 import { pendingPostsChanged } from "./pending-posts";
 import {
   notificationState,
+  notifiesEveryPost,
+  saveNotifiesEveryPost,
   sendTestNotification,
   thisDevice,
   turnOffNotifications,
@@ -84,6 +86,7 @@ function Settings({ userId }: { userId: string }) {
           <AlertDescription>{error.text}</AlertDescription>
         </Alert>
       ) : null}
+      {state === "on" ? <HowOften /> : null}
       {results ? <TestResults results={results} /> : null}
       {state === "off" ? (
         <DialogFooter>
@@ -106,6 +109,62 @@ function Settings({ userId }: { userId: string }) {
         </DialogFooter>
       ) : null}
     </>
+  );
+}
+
+const FREQUENCIES = [
+  { everyPost: false, name: "Once a minute per thread", text: "More posts in the same minute stay quiet." },
+  { everyPost: true, name: "Every post", text: "Each post notifies you, also when several come at once." }
+];
+
+/** Saves each choice at once. It belongs to the person and not to this device. */
+function HowOften() {
+  const [everyPost, setEveryPost] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    notifiesEveryPost().then(
+      (value) => { if (active) setEveryPost(value); },
+      (err) => { if (active) setError(err instanceof Error ? err.message : String(err)); }
+    );
+    return () => { active = false; };
+  }, []);
+
+  async function choose(value: boolean) {
+    const before = everyPost;
+    setEveryPost(value);
+    setError(null);
+    try {
+      await saveNotifiesEveryPost(value);
+    } catch (err) {
+      setEveryPost(before);
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={everyPost === null}>
+      <legend className="mb-2 font-medium">How often, on all your devices</legend>
+      <div className="flex flex-col divide-y rounded-xl border">
+        {FREQUENCIES.map((option) => (
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 px-3.5 py-2.5 has-disabled:cursor-default has-disabled:opacity-60" key={option.name}>
+            <input
+              type="radio"
+              name="notification-frequency"
+              className="mt-1 size-4 shrink-0 accent-foreground"
+              checked={everyPost === option.everyPost}
+              onChange={() => void choose(option.everyPost)}
+            />
+            <span>
+              {option.name}
+              <span className="block text-[13px]/relaxed text-muted-foreground">{option.text}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {error ? <p className="text-[13px]/relaxed text-destructive" role="alert">{error}</p> : null}
+    </fieldset>
   );
 }
 

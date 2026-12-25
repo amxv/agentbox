@@ -137,6 +137,18 @@ export async function keepNotifications(userId: string) {
   }
 }
 
+const SETTINGS = "/api/push/settings";
+type Settings = { every_post: boolean };
+
+/** Whether this person hears about every post, on all of their devices. Otherwise it is once a minute per thread. */
+export async function notifiesEveryPost() {
+  return (await request<Settings>(SETTINGS)).every_post;
+}
+
+export async function saveNotifiesEveryPost(everyPost: boolean) {
+  await request<Settings>(SETTINGS, "PATCH", { every_post: everyPost });
+}
+
 export async function sendTestNotification() {
   const { devices } = await request<{ devices: TestResult[] }>("/api/push/test", "POST", { endpoint: await subscribe() });
   if (devices.some((device) => device.this_device && device.removed)) await forgetSubscription(await currentSubscription());

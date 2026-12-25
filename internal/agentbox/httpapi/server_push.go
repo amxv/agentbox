@@ -60,6 +60,39 @@ func (s *Server) deletePushSubscription(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
+func (s *Server) notificationSettings(w http.ResponseWriter, r *http.Request) {
+	authContext, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	settings, err := s.service.NotificationSettings(r.Context(), *authContext)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
+func (s *Server) saveNotificationSettings(w http.ResponseWriter, r *http.Request) {
+	authContext, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	var input struct {
+		EveryPost *bool `json:"every_post"`
+	}
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	settings, err := s.service.SaveNotificationSettings(r.Context(), *authContext, input.EveryPost)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, settings)
+}
+
 func (s *Server) sendTestNotification(w http.ResponseWriter, r *http.Request) {
 	authContext, endpoint, ok := s.pushEndpoint(w, r)
 	if !ok {

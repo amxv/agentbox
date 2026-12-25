@@ -55,6 +55,8 @@ type Repository interface {
 	DeletePushSubscription(ctx context.Context, userID string, endpoint string) error
 	ListPushSubscriptions(ctx context.Context, userIDs []string) ([]types.PushSubscription, error)
 	ClaimPostNotifications(ctx context.Context, threadID string, exceptUserID string) ([]types.PushTarget, error)
+	NotifiesEveryPost(ctx context.Context, userID string) (bool, error)
+	SetNotifiesEveryPost(ctx context.Context, userID string, everyPost bool) error
 	PendingPosts(ctx context.Context, userIDs []string) (map[string]types.PendingPosts, error)
 	RecordPushOutcomes(ctx context.Context, outcomes []types.PushOutcome) error
 	GetMessage(ctx context.Context, userID string, messageID string) (*types.Message, error)

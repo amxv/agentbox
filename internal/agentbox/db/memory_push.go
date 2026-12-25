@@ -63,7 +63,7 @@ func (m *MemoryRepository) ClaimPostNotifications(_ context.Context, threadID st
 			continue
 		}
 		if _, decided := buzz[userID]; !decided {
-			buzz[userID] = now.Sub(state.lastNotifiedAt) >= time.Minute
+			buzz[userID] = m.notifyEveryPost[userID] || now.Sub(state.lastNotifiedAt) >= time.Minute
 			if buzz[userID] {
 				state.lastNotifiedAt = now
 				m.saveReaderState(key, state)
@@ -72,6 +72,18 @@ func (m *MemoryRepository) ClaimPostNotifications(_ context.Context, threadID st
 		targets = append(targets, types.PushTarget{PushSubscription: subscription, Buzz: buzz[userID]})
 	}
 	return targets, nil
+}
+
+func (m *MemoryRepository) NotifiesEveryPost(_ context.Context, userID string) (bool, error) {
+	return m.notifyEveryPost[userID], nil
+}
+
+func (m *MemoryRepository) SetNotifiesEveryPost(_ context.Context, userID string, everyPost bool) error {
+	if m.notifyEveryPost == nil {
+		m.notifyEveryPost = map[string]bool{}
+	}
+	m.notifyEveryPost[userID] = everyPost
+	return nil
 }
 
 func (m *MemoryRepository) PendingPosts(_ context.Context, userIDs []string) (map[string]types.PendingPosts, error) {

@@ -353,7 +353,7 @@ func TestSharingAThreadNotifiesNewMembersOnce(t *testing.T) {
 	f.wantDevices("a share with a broken device", "mate-phone")
 }
 
-func TestManyPostsAtOnceBuzzOnce(t *testing.T) {
+func TestManyPostsAtOnceBuzzOnceUnlessEveryPostIsWanted(t *testing.T) {
 	repo, cleanup := openSmallPoolServiceTestRepository(t, 10)
 	t.Cleanup(cleanup)
 	if err := repo.Migrate(t.Context()); err != nil {
@@ -375,21 +375,32 @@ func TestManyPostsAtOnceBuzzOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, failures := atOnce(func() (string, error) {
-		message, err := svc.PostMessage(t.Context(), agent(owner), PostMessageParams{ThreadID: thread.ID, Body: "at once"})
-		return message.ID, err
-	})
-	if len(ids) != 20 || len(failures) != 0 {
-		t.Fatalf("%d posts, failures %v", len(ids), failures)
-	}
-	pushes, buzzes := map[string]int{}, map[string]int{}
-	for _, message := range receiver.Take() {
-		pushes[message.Device]++
-		if !message.Notification.Silent {
-			buzzes[message.Device]++
+	burst := func() (pushes map[string]int, buzzes map[string]int) {
+		t.Helper()
+		ids, failures := atOnce(func() (string, error) {
+			message, err := svc.PostMessage(t.Context(), agent(owner), PostMessageParams{ThreadID: thread.ID, Body: "at once"})
+			return message.ID, err
+		})
+		if len(ids) != 20 || len(failures) != 0 {
+			t.Fatalf("%d posts, failures %v", len(ids), failures)
 		}
+		pushes, buzzes = map[string]int{}, map[string]int{}
+		for _, message := range receiver.Take() {
+			pushes[message.Device]++
+			if !message.Notification.Silent {
+				buzzes[message.Device]++
+			}
+		}
+		return pushes, buzzes
 	}
-	if pushes["iphone"] != 1 || buzzes["iphone"] != 1 || pushes["laptop"] != 20 || buzzes["laptop"] != 1 {
+	if pushes, buzzes := burst(); pushes["iphone"] != 1 || buzzes["iphone"] != 1 || pushes["laptop"] != 20 || buzzes["laptop"] != 1 {
 		t.Errorf("pushes=%v buzzes=%v", pushes, buzzes)
+	}
+	everyPost := true
+	if _, err := svc.SaveNotificationSettings(t.Context(), browser(owner), &everyPost); err != nil {
+		t.Fatal(err)
+	}
+	if pushes, buzzes := burst(); pushes["iphone"] != 20 || buzzes["iphone"] != 20 || pushes["laptop"] != 20 || buzzes["laptop"] != 20 {
+		t.Errorf("with every post: pushes=%v buzzes=%v", pushes, buzzes)
 	}
 }

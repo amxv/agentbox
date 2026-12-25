@@ -16,6 +16,7 @@ type pushRepository interface {
 	DeletePushSubscription(ctx context.Context, userID string, endpoint string) error
 	ListPushSubscriptions(ctx context.Context, userIDs []string) ([]types.PushSubscription, error)
 	ClaimPostNotifications(ctx context.Context, threadID string, exceptUserID string) ([]types.PushTarget, error)
+	SetNotifiesEveryPost(ctx context.Context, userID string, everyPost bool) error
 	PendingPosts(ctx context.Context, userIDs []string) (map[string]types.PendingPosts, error)
 	RecordPushOutcomes(ctx context.Context, outcomes []types.PushOutcome) error
 	RemoveTeamMember(ctx context.Context, teamID string, userID string) (bool, error)
@@ -131,6 +132,15 @@ func TestOneBuzzPerThreadAndPersonEachMinute(t *testing.T) {
 		f.aMinuteLater()
 		claim("a minute later", first, "Owner", "Mate")
 		claim("right after that", first)
+		if err := f.repo.(pushRepository).SetNotifiesEveryPost(f.ctx, f.mate.ID, true); err != nil {
+			f.t.Fatal(err)
+		}
+		claim("right after, for someone who wants every post", first, "Mate")
+		claim("and again", first, "Mate")
+		if err := f.repo.(pushRepository).SetNotifiesEveryPost(f.ctx, f.mate.ID, false); err != nil {
+			f.t.Fatal(err)
+		}
+		claim("back to once a minute", first)
 		// The claim must not touch what the person has read, archived or muted.
 		f.want(f.mate, second, types.ReaderState{})
 		f.want(f.owner, first, types.ReaderState{UnreadCount: 1})
