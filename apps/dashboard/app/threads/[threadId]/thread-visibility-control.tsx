@@ -60,6 +60,7 @@ import {
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
+import { loginPathForCurrentPage } from "../../components/api-paths";
 
 type Team = {
   id: string;
@@ -113,7 +114,7 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
     try {
       const visibilityResponse = await fetch(`/api/threads/${encodeURIComponent(threadId)}/visibility`, { cache: "no-store" });
       if (visibilityResponse.status === 401 || visibilityResponse.status === 403) {
-        router.replace(`/login?next=${encodeURIComponent(`/threads/${threadId}`)}`);
+        router.replace(loginPathForCurrentPage());
         return;
       }
       if (visibilityResponse.status === 404) {
@@ -284,11 +285,11 @@ export function ThreadVisibilityControl({ threadId }: { threadId: string }) {
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<Button variant="outline" />}>
+        <PopoverTrigger render={<Button variant="outline" className="max-w-36 sm:max-w-none" />}>
           {isPublic ? <Globe2Icon data-icon="inline-start" /> : sharedCount > 0 ? <UsersIcon data-icon="inline-start" /> : <LockKeyholeIcon data-icon="inline-start" />}
-          {label}
+          <span className="truncate">{label}</span>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-[min(38rem,calc(100vw-2rem))] gap-4 p-4">
+        <PopoverContent align="end" className="max-h-(--available-height) w-[min(38rem,calc(100vw-2rem))] gap-4 overflow-y-auto p-4">
           <PopoverHeader>
             <PopoverTitle>Thread visibility</PopoverTitle>
             <PopoverDescription>

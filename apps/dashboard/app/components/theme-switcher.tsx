@@ -56,7 +56,7 @@ function subscribeSystemTheme(onStoreChange: () => void) {
 }
 
 /** A quiet control: no frame, the active mode is simply inked in. */
-const itemClass = "size-[30px] min-w-[30px] p-0 text-faint hover:text-foreground [&_svg:not([class*='size-'])]:size-3.5";
+const itemClass = "size-[30px] min-w-[30px] p-0 touch:size-11 touch:min-w-11 text-faint hover:text-foreground [&_svg:not([class*='size-'])]:size-3.5";
 
 export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
   const mode = useSyncExternalStore<ThemeMode>(

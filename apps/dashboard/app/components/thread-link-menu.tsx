@@ -29,10 +29,10 @@ export function ThreadLinkMenu({ threadId }: { threadId: string }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="gap-1.5" />}>
+      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="gap-1.5" title="Copy link" />}>
         <LinkIcon data-icon="inline-start" />
-        Copy link
-        <ChevronDownIcon data-icon="inline-end" />
+        <span className="sr-only sm:not-sr-only">Copy link</span>
+        <ChevronDownIcon data-icon="inline-end" className="hidden sm:block" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuItem onClick={() => void copyLink("web")}>

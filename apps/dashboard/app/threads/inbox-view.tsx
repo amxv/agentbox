@@ -21,9 +21,11 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MessageComposer } from "../components/message-composer";
 import { fetchCached, prefetchCached, readCache, UnauthorizedError } from "../components/api-cache";
 import { threadDisplayPreferencePath, threadViewPath } from "../components/api-paths";
-import { createDashboardThread, postDashboardMessage } from "../components/agentbox-write";
 import { attributionLabel } from "../components/attribution";
+import { usePanelSession } from "../components/panel-session";
 import { isThreadUnread, type ReaderState } from "../components/reader-state";
+import { usePostDraft } from "../components/use-post-draft";
+import { NEW_THREAD_SLOT } from "@/lib/post-draft";
 import { cn } from "@/lib/utils";
 import { BusyLabel } from "../components/busy-label";
 import { MonoValue, PanelEyebrow, PanelMain } from "../components/panel-shell";
@@ -120,19 +122,17 @@ function formatDate(value: string) {
 
 export function InboxView() {
   const router = useRouter();
+  const { loading: sessionLoading } = usePanelSession();
   const [threads, setThreads] = useState<Thread[]>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.threads ?? []);
   const [threadPage, setThreadPage] = useState<ThreadPageInfo>(() => readCache<ThreadListResponse>(threadsPath("all", ""))?.page ?? initialThreadPage);
   const [teams, setTeams] = useState<Team[]>(() => readCache<TeamsResponse>(TEAMS_PATH)?.teams ?? []);
   const [activeFilter, setActiveFilter] = useState<InboxFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
-  const [newThreadTitle, setNewThreadTitle] = useState("");
   const [showCreateComposer, setShowCreateComposer] = useState(false);
-  const [creatingEmpty, setCreatingEmpty] = useState(false);
   const [loading, setLoading] = useState(() => readCache<ThreadListResponse>(threadsPath("all", "")) === undefined);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [createError, setCreateError] = useState<string | null>(null);
   const requestGeneration = useRef(0);
   const latestThreadVersion = useRef("");
   const refreshInFlight = useRef<Promise<void> | null>(null);
@@ -357,33 +357,6 @@ export function InboxView() {
     }, 0);
   }, [threads]);
 
-  async function createThreadOnly() {
-    const title = newThreadTitle.trim();
-    if (!title || creatingEmpty) return;
-    setCreatingEmpty(true);
-    setCreateError(null);
-    try {
-      const thread = await createDashboardThread(title);
-      setNewThreadTitle("");
-      setShowCreateComposer(false);
-      router.push(`/threads/${thread.id}`);
-    } catch (err) {
-      setCreateError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setCreatingEmpty(false);
-    }
-  }
-
-  async function createThreadWithMessage(body: string, files: File[]) {
-    const title = newThreadTitle.trim();
-    if (!title) throw new Error("Thread title is required.");
-    const thread = await createDashboardThread(title);
-    await postDashboardMessage(thread.id, body, files);
-    setNewThreadTitle("");
-    setShowCreateComposer(false);
-    router.push(`/threads/${thread.id}`);
-  }
-
   const visibleCountLabel = `${threads.length}${threadPage.next_cursor ? "+" : ""} ${threads.length === 1 ? "thread" : "threads"}`;
 
   return (
@@ -480,55 +453,7 @@ export function InboxView() {
         </section>
       </header>
 
-      {showCreateComposer ? (
-        <section className="panel-enter grid gap-4 rounded-[20px] border bg-card p-4 sm:p-6" aria-label="Create thread">
-          <div className="flex flex-col gap-2">
-            <PanelEyebrow>New private thread</PanelEyebrow>
-            <h2 className="font-heading text-[1.4rem] leading-tight font-normal tracking-[-0.025em]">Name the work before the first message.</h2>
-            <p className="max-w-2xl text-sm/relaxed text-muted-foreground">
-              New threads begin private. Share them with a team or publish a read-only link from the thread later.
-            </p>
-          </div>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="new-thread-title" className="sr-only">Thread title</FieldLabel>
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
-                <Input
-                  id="new-thread-title"
-                  value={newThreadTitle}
-                  onChange={(event) => setNewThreadTitle(event.target.value)}
-                  placeholder="A precise title for the handoff"
-                  className="h-11 min-w-0 text-[15px]"
-                  type="text"
-                />
-                <Button
-                  variant="outline"
-                  className="h-11 w-full sm:w-auto"
-                  disabled={creatingEmpty || !newThreadTitle.trim()}
-                  type="button"
-                  onClick={() => void createThreadOnly()}
-                >
-                  <BusyLabel busy={creatingEmpty}>Create empty</BusyLabel>
-                </Button>
-              </div>
-              <FieldDescription className="sr-only">A title is required before posting the first message.</FieldDescription>
-            </Field>
-          </FieldGroup>
-          <MessageComposer
-            canSubmit={Boolean(newThreadTitle.trim())}
-            label="First message"
-            placeholder="Add the context another agent needs. Markdown is detected automatically."
-            submitLabel="Create and post"
-            onSubmit={createThreadWithMessage}
-          />
-          {createError ? (
-            <Alert variant="destructive">
-              <AlertTitle>Could not create thread</AlertTitle>
-              <AlertDescription>{createError}</AlertDescription>
-            </Alert>
-          ) : null}
-        </section>
-      ) : null}
+      {showCreateComposer && !sessionLoading ? <NewThread /> : null}
 
       <section className="grid" aria-label="Agentbox threads">
         {loading ? <ThreadListSkeleton /> : null}
@@ -610,6 +535,72 @@ export function InboxView() {
         ) : null}
       </section>
     </PanelMain>
+  );
+}
+
+function NewThread() {
+  const router = useRouter();
+  const post = usePostDraft(NEW_THREAD_SLOT);
+  const hasTitle = Boolean(post.title.trim());
+
+  async function createWithPost() {
+    const posted = await post.post();
+    if (posted) router.push(`/threads/${posted.threadId}`);
+  }
+
+  async function createEmpty() {
+    const threadId = await post.createEmpty();
+    if (threadId) router.push(`/threads/${threadId}`);
+  }
+
+  return (
+    <section className="panel-enter grid gap-4 rounded-[20px] border bg-card p-4 sm:p-6" aria-label="Create thread">
+      <div className="flex flex-col gap-2">
+        <PanelEyebrow>New private thread</PanelEyebrow>
+        <h2 className="font-heading text-[1.4rem] leading-tight font-normal tracking-[-0.025em]">Name the work before the first message.</h2>
+        <p className="max-w-2xl text-sm/relaxed text-muted-foreground">
+          New threads begin private. Share them with a team or publish a read-only link from the thread later.
+        </p>
+      </div>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="new-thread-title" className="sr-only">Thread title</FieldLabel>
+          <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row">
+            <Input
+              id="new-thread-title"
+              value={post.title}
+              onChange={(event) => post.setTitle(event.target.value)}
+              placeholder="A precise title for the handoff"
+              className="h-11 min-w-0 text-[15px]"
+              type="text"
+              readOnly={post.threadCreated || post.busy !== null}
+            />
+            <Button
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={post.busy !== null || !hasTitle}
+              type="button"
+              onClick={() => void createEmpty()}
+            >
+              <BusyLabel busy={post.busy === "creating"}>{post.threadCreated ? "Open thread" : "Create empty"}</BusyLabel>
+            </Button>
+          </div>
+          <FieldDescription className={cn(!post.threadCreated && "sr-only")}>
+            {post.threadCreated
+              ? "This thread was created, but its first message was not posted. Trying again posts it there."
+              : "A title is required before posting the first message."}
+          </FieldDescription>
+        </Field>
+      </FieldGroup>
+      <MessageComposer
+        post={post}
+        canSubmit={hasTitle}
+        label="First message"
+        placeholder="Add the context another agent needs. Markdown is detected automatically."
+        submitLabel={post.threadCreated ? "Post message" : "Create and post"}
+        onSubmit={() => void createWithPost()}
+      />
+    </section>
   );
 }
 
