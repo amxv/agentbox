@@ -62,6 +62,14 @@ func TestNormalizeChatGPTFileInput(t *testing.T) {
 	}
 }
 
+func TestNormalizeChatGPTFileInputRejectsAContentTypeStorageCannotSend(t *testing.T) {
+	mimeType := "text/plain\r\nx-injected: 1"
+	_, err := NormalizeChatGPTFileInput(ChatGPTFileInput{DownloadURL: "https://files.example/a", FileID: "file_1", MimeType: &mimeType})
+	if err == nil || !strings.Contains(err.Error(), "mime_type") {
+		t.Fatalf("mime type error = %v", err)
+	}
+}
+
 func TestFakeStoreUploadAndSignedURL(t *testing.T) {
 	store := &FakeStore{MaxFileSizeBytes: 10}
 	mimeType := "text/plain"

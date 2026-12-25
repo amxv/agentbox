@@ -6,10 +6,11 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+
+	"agentbox/internal/agentbox/types"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 
 func HashPassword(password string) (string, error) {
 	if strings.TrimSpace(password) == "" {
-		return "", errors.New("password is required")
+		return "", types.InvalidArgument("password must contain more than spaces.")
 	}
 	salt := make([]byte, passwordSaltBytes)
 	if _, err := rand.Read(salt); err != nil {

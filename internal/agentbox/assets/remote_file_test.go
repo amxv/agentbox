@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"agentbox/internal/agentbox/types"
 )
 
 var publicTestAddress = net.IPAddr{IP: net.ParseIP("93.184.216.34")}
@@ -340,4 +342,57 @@ func TestSecureRemoteFileFetcherRejectsHTTPFailureAndRedirectLoops(t *testing.T)
 	if _, err := fetcher.Fetch(t.Context(), remoteURL(server, "files.example", "/loop"), 1024); err == nil || !strings.Contains(err.Error(), "too many redirects") {
 		t.Fatalf("redirect loop error = %v", err)
 	}
+}
+
+func TestFailedDownloadsTellTheCallerWhatWasWrongWithTheLink(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/missing":
+			w.WriteHeader(http.StatusNotFound)
+		case "/cut":
+			w.Header().Set("Content-Length", "8")
+			_, _ = w.Write([]byte("short"))
+		case "/slow":
+			time.Sleep(200 * time.Millisecond)
+		default:
+			_, _ = w.Write([]byte("more than eight bytes"))
+		}
+	}))
+	defer server.Close()
+	for name, test := range map[string]struct {
+		url, resolverFailure, address, want string
+	}{
+		"private address": {url: "/file", address: "10.1.2.3", want: "download_url was rejected: its destination address is not public."},
+		"unknown host":    {url: "/file", resolverFailure: "lookup on 10.9.9.9:53", want: "download_url was rejected: its host could not be resolved."},
+		"HTTP failure":    {url: "/missing", want: "download_url returned HTTP status 404."},
+		"broken transfer": {url: "/cut", want: "download_url could not be downloaded."},
+		"slow":            {url: "/slow", want: "Downloading download_url timed out."},
+		"too large":       {url: "/file", want: "File is too large. Max size is 8 bytes."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			answers := staticAnswers("files.example")
+			if test.address != "" {
+				answers["files.example"] = [][]net.IPAddr{{{IP: net.ParseIP(test.address)}}}
+			}
+			resolver := &sequenceResolver{answers: answers}
+			fetcher, _ := testFetcher(server, resolver)
+			if test.resolverFailure != "" {
+				fetcher.resolver = failingResolver(test.resolverFailure)
+			}
+			if test.url == "/slow" {
+				fetcher.overallTimeout = 50 * time.Millisecond
+			}
+			_, err := fetcher.Fetch(t.Context(), remoteURL(server, "files.example", test.url), 8)
+			coded, ok := types.CallerError(err)
+			if !ok || coded.Code != "INVALID_ARGUMENT" || coded.Message != test.want {
+				t.Fatalf("caller error = %v %q, want %q", ok, coded.Message, test.want)
+			}
+		})
+	}
+}
+
+type failingResolver string
+
+func (r failingResolver) LookupIPAddr(context.Context, string) ([]net.IPAddr, error) {
+	return nil, errorsForTest(string(r))
 }

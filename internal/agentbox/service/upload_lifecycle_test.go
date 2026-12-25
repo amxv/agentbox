@@ -29,6 +29,15 @@ func (s *failOnceCopyStore) CopyAssetObject(ctx context.Context, sourceStorageKe
 	return s.FakeStore.CopyAssetObject(ctx, sourceStorageKey, destinationStorageKey, expectedETag)
 }
 
+// replacingCopyStore replaces the staging object after it was inspected and
+// before it is copied, as a second upload to the same signed URL can.
+type replacingCopyStore struct{ *assets.FakeStore }
+
+func (s *replacingCopyStore) CopyAssetObject(ctx context.Context, sourceStorageKey string, destinationStorageKey string, expectedETag string) (assets.ObjectMetadata, error) {
+	s.PutAssetObjectWithSHA(sourceStorageKey, 4, nil, strings.Repeat("b", 64))
+	return s.FakeStore.CopyAssetObject(ctx, sourceStorageKey, destinationStorageKey, expectedETag)
+}
+
 type finalizedUploadFixture struct {
 	upload  types.PresignedUpload
 	message types.Message
@@ -229,6 +238,30 @@ func TestImmutableUploadBoundaryCleanupRetryQuotaAndIdentity(t *testing.T) {
 		_, err = svc.CreatePresignedUploads(t.Context(), auth, thread.ID, []types.UploadIntentFile{{FileName: "too-large.bin", SizeBytes: 5, SHA256: strings.Repeat("a", 64)}})
 		if err == nil || !strings.Contains(err.Error(), "too large") || len(repo.Pending) != 0 {
 			t.Fatalf("oversized intent err=%v pending=%#v", err, repo.Pending)
+		}
+	})
+
+	t.Run("upload replaced while it is attached is the caller's to retry", func(t *testing.T) {
+		repo := &db.MemoryRepository{}
+		store := &replacingCopyStore{FakeStore: &assets.FakeStore{}}
+		svc := New(repo, store)
+		user := types.User{ID: "usr_upload_replaced", Email: "replaced@example.invalid", DisplayName: "Replaced"}
+		repo.Users = append(repo.Users, user)
+		auth := types.AuthContext{UserID: user.ID, UserDisplayName: user.DisplayName, SubjectType: types.AuthSubjectUserSession, SessionID: "sess_upload_replaced", ActorName: "Web dashboard"}
+		thread, err := svc.CreateThread(t.Context(), auth, "Replaced")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mimeType := "application/octet-stream"
+		digest := strings.Repeat("a", 64)
+		uploads, err := svc.CreatePresignedUploads(t.Context(), auth, thread.ID, []types.UploadIntentFile{{FileName: "replaced.bin", MimeType: &mimeType, SizeBytes: 4, SHA256: digest}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		store.PutAssetObjectWithSHA(uploads[0].StorageKey, 4, &mimeType, digest)
+		_, err = svc.PostMessage(t.Context(), auth, PostMessageParams{ThreadID: thread.ID, UploadedAssets: []types.UploadedAssetReference{{UploadID: uploads[0].UploadID}}})
+		if coded, ok := types.CallerError(err); !ok || coded.Code != "UPLOAD_UNAVAILABLE" {
+			t.Fatalf("replaced upload error = %v", err)
 		}
 	})
 

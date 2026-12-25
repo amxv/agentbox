@@ -5,12 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
 	"agentbox/internal/agentbox/assets"
-	"agentbox/internal/agentbox/messageformat"
 	"agentbox/internal/agentbox/service"
 	"agentbox/internal/agentbox/types"
 	"agentbox/internal/agentbox/validate"
@@ -189,7 +188,7 @@ func (s *Server) listThreads(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		Limit *int `json:"limit"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	limit := 0
 	if input.Limit != nil {
@@ -200,7 +199,7 @@ func (s *Server) listThreads(ctx context.Context, req *mcp.CallToolRequest) (*mc
 	}
 	threads, err := s.svc.ListThreads(ctx, s.auth, limit)
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	return result("Listed Agentbox threads.", map[string]any{"threads": threads}), nil
 }
@@ -213,7 +212,7 @@ func (s *Server) searchThreads(ctx context.Context, req *mcp.CallToolRequest) (*
 		UpdatedAfter *string `json:"updated_after"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	limit := 0
 	if input.Limit != nil {
@@ -226,7 +225,7 @@ func (s *Server) searchThreads(ctx context.Context, req *mcp.CallToolRequest) (*
 		UpdatedAfter: input.UpdatedAfter,
 	})
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	return result("Searched Agentbox threads.", map[string]any{"threads": threads}), nil
 }
@@ -236,14 +235,14 @@ func (s *Server) getThread(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 		ThreadID string `json:"thread_id"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	if err := validate.ThreadID(input.ThreadID); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	thread, err := s.svc.GetThread(ctx, s.auth, input.ThreadID)
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	return result("Fetched Agentbox thread.", map[string]any{"thread": thread}), nil
 }
@@ -255,7 +254,7 @@ func (s *Server) readAttachment(ctx context.Context, req *mcp.CallToolRequest) (
 		MaxBytes    *int64 `json:"max_bytes"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	offsetBytes := int64(0)
 	if input.OffsetBytes != nil {
@@ -267,7 +266,7 @@ func (s *Server) readAttachment(ctx context.Context, req *mcp.CallToolRequest) (
 	}
 	read, err := s.svc.ReadAttachment(ctx, s.auth, input.AssetID, offsetBytes, maxBytes)
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	structured := map[string]any{
 		"asset":    read.Asset,
@@ -287,11 +286,11 @@ func (s *Server) downloadAttachment(ctx context.Context, req *mcp.CallToolReques
 		AssetID string `json:"asset_id"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	download, err := s.svc.PrepareAttachmentDownload(ctx, s.auth, input.AssetID, 300)
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	size := download.Asset.SizeBytes
 	return &mcp.CallToolResult{
@@ -317,18 +316,18 @@ func (s *Server) createThread(ctx context.Context, req *mcp.CallToolRequest) (*m
 		BodyContentType *string `json:"body_content_type"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	if input.InitialMessage != nil {
 		thread, message, err := s.svc.CreateThreadWithMessage(ctx, s.auth, input.Title, *input.InitialMessage, input.BodyContentType)
 		if err != nil {
-			return errorResult(err), nil
+			return errorResult(req, err), nil
 		}
 		return result("Created Agentbox thread with initial message.", map[string]any{"thread": thread, "message": message}), nil
 	}
 	thread, err := s.svc.CreateThread(ctx, s.auth, input.Title)
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	return result("Created Agentbox thread.", map[string]any{"thread": thread}), nil
 }
@@ -341,13 +340,13 @@ func (s *Server) postMessage(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		File            json.RawMessage `json:"file"`
 	}
 	if err := decodeArgs(req, &raw); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	var file *assets.ChatGPTFileInput
 	if len(raw.File) > 0 && string(raw.File) != "null" {
 		parsed, err := parseFileInput(raw.File)
 		if err != nil {
-			return errorResult(err), nil
+			return errorResult(req, err), nil
 		}
 		file = parsed
 	}
@@ -358,7 +357,7 @@ func (s *Server) postMessage(ctx context.Context, req *mcp.CallToolRequest) (*mc
 		File:            file,
 	})
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	return result("Posted message to Agentbox.", map[string]any{"message": message}), nil
 }
@@ -372,10 +371,10 @@ func (s *Server) manageThreadVisibility(ctx context.Context, req *mcp.CallToolRe
 		RegeneratePublicLink bool     `json:"regenerate_public_link"`
 	}
 	if err := decodeArgs(req, &input); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	if err := validate.ThreadID(input.ThreadID); err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	visibility, err := s.svc.ManageThreadVisibility(ctx, s.auth, input.ThreadID, s.baseURL, types.ManageThreadVisibilityInput{
 		AddTeams:             input.AddTeams,
@@ -384,7 +383,7 @@ func (s *Server) manageThreadVisibility(ctx context.Context, req *mcp.CallToolRe
 		RegeneratePublicLink: input.RegeneratePublicLink,
 	})
 	if err != nil {
-		return errorResult(err), nil
+		return errorResult(req, err), nil
 	}
 	status := "Read Agentbox thread visibility."
 	if len(input.AddTeams) > 0 || len(input.RemoveTeams) > 0 || input.Public != nil || input.RegeneratePublicLink {
@@ -396,13 +395,13 @@ func (s *Server) manageThreadVisibility(ctx context.Context, req *mcp.CallToolRe
 func parseFileInput(raw json.RawMessage) (*assets.ChatGPTFileInput, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || trimmed[0] != '{' {
-		return nil, errors.New("file must be a ChatGPT file object")
+		return nil, types.InvalidArgument("file must be a ChatGPT file object.")
 	}
 	var file types.ChatGPTFileReference
 	decoder := json.NewDecoder(bytes.NewReader(trimmed))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&file); err != nil {
-		return nil, fmt.Errorf("invalid ChatGPT file object: %w", err)
+		return nil, types.InvalidArgument("file must be a ChatGPT file object with only download_url, file_id, mime_type, and file_name, all strings.")
 	}
 	if err := validate.FileReference(file.DownloadURL, file.FileID); err != nil {
 		return nil, err
@@ -419,8 +418,13 @@ func decodeArgs(req *mcp.CallToolRequest, target any) error {
 	if len(req.Params.Arguments) == 0 {
 		return nil
 	}
-	if err := json.Unmarshal(req.Params.Arguments, target); err != nil {
-		return err
+	err := json.Unmarshal(req.Params.Arguments, target)
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) && wrongType.Field != "" {
+		return types.InvalidArgument(wrongType.Field + " has the wrong type: got " + wrongType.Value + ".")
+	}
+	if err != nil {
+		return types.InvalidArgument("Tool arguments must be a JSON object that matches the tool's input schema.")
 	}
 	return nil
 }
@@ -434,8 +438,15 @@ func result(text string, structured map[string]any) *mcp.CallToolResult {
 	}
 }
 
-func errorResult(err error) *mcp.CallToolResult {
-	payload := errorPayload(err)
+// errorResult answers a failed tool call. A failure the caller caused keeps its
+// own message. Anything else is logged and reported without details.
+func errorResult(req *mcp.CallToolRequest, err error) *mcp.CallToolResult {
+	coded, ok := types.CallerError(err)
+	if !ok {
+		log.Printf("mcp tool failed: tool=%s error=%q", req.Params.Name, err.Error())
+		coded = types.CodedError{Code: "INTERNAL_ERROR", Message: "Agentbox could not complete the tool call because of a server error."}
+	}
+	payload := map[string]any{"error": coded}
 	return &mcp.CallToolResult{
 		Content:           []mcp.Content{&mcp.TextContent{Text: jsonText(payload)}},
 		StructuredContent: payload,
@@ -449,46 +460,6 @@ func jsonText(value map[string]any) string {
 		return `{"error":{"code":"INTERNAL_ERROR","message":"Failed to encode Agentbox MCP result."}}`
 	}
 	return string(bytes)
-}
-
-func errorPayload(err error) map[string]any {
-	code := "INTERNAL_ERROR"
-	message := "Agentbox could not complete the tool call."
-	var coded service.CodedError
-	if errors.As(err, &coded) {
-		code = coded.Code
-		message = coded.Message
-	} else if errors.Is(err, service.ErrThreadNotFound) {
-		code = "THREAD_NOT_FOUND"
-		message = service.ErrThreadNotFound.Error()
-	} else if errors.Is(err, messageformat.ErrInvalidContentType) {
-		code = "INVALID_ARGUMENT"
-		message = err.Error()
-	} else if isInvalidArgument(err) {
-		code = "INVALID_ARGUMENT"
-		message = err.Error()
-	}
-	return map[string]any{
-		"error": map[string]any{
-			"code":    code,
-			"message": message,
-		},
-	}
-}
-
-func isInvalidArgument(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := err.Error()
-	return strings.Contains(message, "too_small") ||
-		strings.Contains(message, "too_big") ||
-		strings.Contains(message, "invalid_format") ||
-		strings.Contains(message, "Too small: expected string") ||
-		message == "download_url and file_id are required" ||
-		message == "body_content_type must be text/plain, text/markdown, or auto" ||
-		message == "file must be a ChatGPT file object" ||
-		strings.HasPrefix(message, "invalid ChatGPT file object:")
 }
 
 func objectSchema(properties map[string]any, required []string) map[string]any {

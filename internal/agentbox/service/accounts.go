@@ -204,7 +204,7 @@ func (s *Service) SearchOwnerContentThreadsPage(ctx context.Context, ownerContex
 	}
 	params.Query = strings.TrimSpace(params.Query)
 	if params.Query == "" {
-		return types.OwnerContentThreadPage{}, CodedError{Code: "INVALID_ARGUMENT", Message: "q is required."}
+		return types.OwnerContentThreadPage{}, CodedError{Code: "INVALID_ARGUMENT", Message: "query is required."}
 	}
 	params.UserID = strings.TrimSpace(params.UserID)
 	params.TeamRef = strings.TrimSpace(params.TeamRef)
@@ -527,6 +527,9 @@ func (s *Service) RemoveTeamMember(ctx context.Context, authContext types.AuthCo
 	}
 	if errors.Is(err, types.ErrUserNotFound) {
 		return CodedError{Code: "USER_NOT_FOUND", Message: "User not found.", Err: err}
+	}
+	if errors.Is(err, types.ErrUserDisabled) {
+		return CodedError{Code: "USER_DISABLED", Message: "Disabled users are already removed from every team.", Err: err}
 	}
 	return err
 }

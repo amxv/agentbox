@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -179,7 +181,7 @@ func (s *Server) requireAuth(w http.ResponseWriter, r *http.Request) (*types.Aut
 		authContext, err = s.service.AuthenticateSession(r.Context(), s.sessionSecretFromRequest(r))
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeServiceError(w, r, err)
 		return nil, false
 	}
 	if authContext == nil {
@@ -208,7 +210,7 @@ func (s *Server) requireOwnerContentContext(w http.ResponseWriter, r *http.Reque
 	}
 	ownerContext, err := s.service.ResolveOwnerWebContext(*authContext)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return service.OwnerWebContext{}, false
 	}
 	return ownerContext, true
@@ -340,38 +342,53 @@ func writeCodedError(w http.ResponseWriter, status int, code string, message str
 	writeJSON(w, status, map[string]any{"error": message, "code": code})
 }
 
-func writeServiceError(w http.ResponseWriter, err error) {
-	status := http.StatusBadRequest
-	code := "INVALID_ARGUMENT"
-	message := err.Error()
-	var coded service.CodedError
-	if errors.As(err, &coded) {
-		code = coded.Code
-		message = coded.Message
-		switch coded.Code {
-		case "THREAD_NOT_FOUND", "MESSAGE_NOT_FOUND", "ATTACHMENT_NOT_FOUND", "TEAM_NOT_FOUND", "USER_NOT_FOUND", "PUBLIC_LINK_NOT_FOUND", "PUBLIC_ASSET_NOT_FOUND", "CREDENTIAL_NOT_FOUND":
-			status = http.StatusNotFound
-		case "PERMISSION_DENIED", "BROWSER_SESSION_REQUIRED", "OWNER_BROWSER_REQUIRED":
-			status = http.StatusForbidden
-		case "OWNER_EMAIL_MISMATCH", "ONBOARDING_CREDENTIAL_EXISTS", "PUBLIC_LINK_EXISTS", "CREDENTIAL_LABEL_CONFLICT", "UPLOAD_FINALIZING":
-			status = http.StatusConflict
-		case "ATTACHMENT_PURGED", "ATTACHMENT_UNAVAILABLE":
-			status = http.StatusGone
-		case "TEAM_SLUG_CONFLICT":
-			status = http.StatusConflict
-		case "RATE_LIMITED", "UPLOAD_QUOTA_EXCEEDED":
-			status = http.StatusTooManyRequests
-		case "INTERNAL_ERROR":
-			status = http.StatusInternalServerError
-		default:
-			status = http.StatusBadRequest
-		}
-	} else if errors.Is(err, service.ErrThreadNotFound) {
-		status = http.StatusNotFound
-		code = "THREAD_NOT_FOUND"
-		message = service.ErrThreadNotFound.Error()
+// writeServiceError answers a failed request. A failure the caller caused keeps
+// its own message. Anything else is logged and answered with a generic 500, so
+// database and storage text never leaves the server.
+func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
+	coded, ok := types.CallerError(err)
+	if !ok {
+		log.Printf("request failed: %s %q: %q", r.Method, loggablePath(r), err.Error())
+		writeCodedError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Agentbox could not complete the request because of a server error.")
+		return
 	}
-	writeJSON(w, status, map[string]any{"error": message, "code": code})
+	writeCodedError(w, statusForCode(coded.Code), coded.Code, coded.Message)
+}
+
+// loggablePath is the request path without the token that a public link
+// carries, because the token alone opens the thread.
+func loggablePath(r *http.Request) string {
+	const publicThreads = "/api/public/threads/"
+	rest, public := strings.CutPrefix(r.URL.Path, publicThreads)
+	if !public {
+		return r.URL.Path
+	}
+	_, tail, nested := strings.Cut(rest, "/")
+	if !nested {
+		return publicThreads + "{token}"
+	}
+	return publicThreads + "{token}/" + tail
+}
+
+func statusForCode(code string) int {
+	switch code {
+	case "THREAD_NOT_FOUND", "MESSAGE_NOT_FOUND", "ATTACHMENT_NOT_FOUND", "TEAM_NOT_FOUND", "USER_NOT_FOUND", "PUBLIC_LINK_NOT_FOUND", "PUBLIC_ASSET_NOT_FOUND", "CREDENTIAL_NOT_FOUND":
+		return http.StatusNotFound
+	case "PERMISSION_DENIED", "BROWSER_SESSION_REQUIRED", "OWNER_BROWSER_REQUIRED":
+		return http.StatusForbidden
+	case "OWNER_EMAIL_MISMATCH", "ONBOARDING_CREDENTIAL_EXISTS", "PUBLIC_LINK_EXISTS", "CREDENTIAL_LABEL_CONFLICT", "UPLOAD_FINALIZING", "TEAM_SLUG_CONFLICT":
+		return http.StatusConflict
+	case "ATTACHMENT_PURGED", "ATTACHMENT_UNAVAILABLE":
+		return http.StatusGone
+	case "PAYLOAD_TOO_LARGE":
+		return http.StatusRequestEntityTooLarge
+	case "RATE_LIMITED", "UPLOAD_QUOTA_EXCEEDED":
+		return http.StatusTooManyRequests
+	case "INTERNAL_ERROR":
+		return http.StatusInternalServerError
+	default:
+		return http.StatusBadRequest
+	}
 }
 
 func firstNonEmpty(values ...string) string {
@@ -400,23 +417,44 @@ func errorCodeForStatus(status int) string {
 	}
 }
 
-func parseJSON(r *http.Request, target any) error {
-	defer r.Body.Close()
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 1_048_576))
+const maxJSONBodyBytes = 1 << 20
+
+func parseJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	decoder, err := jsonBody(w, r)
+	if err != nil {
+		return err
+	}
 	if err := decoder.Decode(target); err != nil {
-		return errors.New("Expected a JSON request body.")
+		return types.InvalidArgument("Expected a JSON request body.")
 	}
 	return nil
 }
 
-func parseJSONStrict(r *http.Request, target any) error {
-	defer r.Body.Close()
-	decoder := json.NewDecoder(io.LimitReader(r.Body, 1_048_576))
+func parseJSONStrict(w http.ResponseWriter, r *http.Request, target any) error {
+	decoder, err := jsonBody(w, r)
+	if err != nil {
+		return err
+	}
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
-		return errors.New("Expected a JSON request body with only supported fields.")
+		return types.InvalidArgument("Expected a JSON request body with only supported fields.")
 	}
 	return nil
+}
+
+// jsonBody reads the whole body before decoding it, so a body over the limit is
+// reported as too large and not as broken JSON.
+func jsonBody(w http.ResponseWriter, r *http.Request) (*json.Decoder, error) {
+	defer r.Body.Close()
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBodyBytes))
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return nil, types.CodedError{Code: "PAYLOAD_TOO_LARGE", Message: "The JSON request body is too large. The limit is 1 MB (" + strconv.Itoa(maxJSONBodyBytes) + " bytes).", Err: err}
+	}
+	if err != nil {
+		return nil, types.InvalidArgument("The request body could not be read completely.")
+	}
+	return json.NewDecoder(bytes.NewReader(body)), nil
 }
 
 func method(w http.ResponseWriter, r *http.Request, expected string) bool {
@@ -433,7 +471,7 @@ func ownerPageRequest(r *http.Request) (types.PageRequest, error) {
 	if cursor != "" {
 		offset, err := strconv.Atoi(cursor)
 		if err != nil || offset < 0 {
-			return types.PageRequest{}, errors.New("cursor must be a non-negative continuation offset")
+			return types.PageRequest{}, types.InvalidArgument("cursor must be a non-negative continuation offset.")
 		}
 		request.Offset = offset
 	}
@@ -575,7 +613,7 @@ func isDashboardPreviewableAsset(asset types.Asset) bool {
 	return messageformat.IsMarkdownPath(asset.FileName)
 }
 
-func writeAssetResolution(w http.ResponseWriter, payload map[string]any, urlField string, signedURL string, err error) {
+func writeAssetResolution(w http.ResponseWriter, r *http.Request, payload map[string]any, urlField string, signedURL string, err error) {
 	if err == nil {
 		payload["available"] = true
 		payload[urlField] = signedURL
@@ -589,5 +627,5 @@ func writeAssetResolution(w http.ResponseWriter, payload map[string]any, urlFiel
 		writeJSON(w, http.StatusOK, payload)
 		return
 	}
-	writeServiceError(w, err)
+	writeServiceError(w, r, err)
 }

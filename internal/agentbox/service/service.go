@@ -609,19 +609,4 @@ type PostMessageWithAssetParams struct {
 	MimeType        *string
 }
 
-type CodedError struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-	Err     error  `json:"-"`
-}
-
-func (e CodedError) Error() string {
-	if e.Message != "" {
-		return e.Message
-	}
-	return e.Code
-}
-
-func (e CodedError) Unwrap() error {
-	return e.Err
-}
+type CodedError = types.CodedError

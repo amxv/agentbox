@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"agentbox/internal/agentbox/types"
 )
 
 const (
@@ -64,7 +66,7 @@ func (f *SecureRemoteFileFetcher) Fetch(ctx context.Context, downloadURL string,
 	}
 	parsed, err := url.Parse(strings.TrimSpace(downloadURL))
 	if err != nil {
-		return nil, fmt.Errorf("ChatGPT file download rejected: invalid URL: %w", err)
+		return nil, downloadError(ctx, rejectDownload("it is not a valid URL", err))
 	}
 
 	timeout := f.overallTimeout
@@ -79,7 +81,7 @@ func (f *SecureRemoteFileFetcher) Fetch(ctx context.Context, downloadURL string,
 		expected: map[string][]netip.Addr{},
 	}
 	if err := state.validateAndPin(requestContext, parsed); err != nil {
-		return nil, fmt.Errorf("ChatGPT file download rejected: %w", err)
+		return nil, downloadError(requestContext, err)
 	}
 
 	transport := &http.Transport{
@@ -102,12 +104,12 @@ func (f *SecureRemoteFileFetcher) Fetch(ctx context.Context, downloadURL string,
 		Timeout:   timeout,
 		CheckRedirect: func(request *http.Request, via []*http.Request) error {
 			if len(via) >= state.fetcher.maxRedirects {
-				return errors.New("too many redirects")
+				return rejectDownload("too many redirects", nil)
 			}
 			request.Header = make(http.Header)
 			request.Host = ""
 			if err := state.validateAndPin(request.Context(), request.URL); err != nil {
-				return fmt.Errorf("unsafe redirect destination: %w", err)
+				return rejectDownload("unsafe redirect destination: "+err.Error(), err)
 			}
 			return nil
 		},
@@ -115,36 +117,57 @@ func (f *SecureRemoteFileFetcher) Fetch(ctx context.Context, downloadURL string,
 
 	request, err := http.NewRequestWithContext(requestContext, http.MethodGet, parsed.String(), nil)
 	if err != nil {
-		return nil, fmt.Errorf("ChatGPT file download rejected: %w", err)
+		return nil, downloadError(ctx, rejectDownload("it is not a valid URL", err))
 	}
 	request.Header = make(http.Header)
 
 	response, err := client.Do(request)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(requestContext.Err(), context.DeadlineExceeded) {
-			return nil, errors.New("ChatGPT file download timed out")
-		}
-		return nil, fmt.Errorf("ChatGPT file download failed: %w", err)
+		return nil, downloadError(requestContext, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, fmt.Errorf("ChatGPT file download failed with HTTP status %d", response.StatusCode)
+		return nil, types.InvalidArgument(fmt.Sprintf("download_url returned HTTP status %d.", response.StatusCode))
 	}
 	if response.ContentLength > maxBytes {
-		return nil, fmt.Errorf("File is too large. Max size is %d bytes.", maxBytes)
+		return nil, errFileTooLarge(maxBytes)
 	}
 
 	contents, err := io.ReadAll(io.LimitReader(response.Body, maxBytes+1))
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(requestContext.Err(), context.DeadlineExceeded) {
-			return nil, errors.New("ChatGPT file download timed out")
-		}
-		return nil, fmt.Errorf("ChatGPT file download failed: %w", err)
+		return nil, downloadError(requestContext, err)
 	}
 	if int64(len(contents)) > maxBytes {
-		return nil, fmt.Errorf("File is too large. Max size is %d bytes.", maxBytes)
+		return nil, errFileTooLarge(maxBytes)
 	}
 	return contents, nil
+}
+
+// downloadRejection is a reason why Agentbox refuses to fetch a download_url.
+// The cause stays out of the text, because it can name internal addresses.
+type downloadRejection struct {
+	reason string
+	cause  error
+}
+
+func (e downloadRejection) Error() string { return e.reason }
+func (e downloadRejection) Unwrap() error { return e.cause }
+
+func rejectDownload(reason string, cause error) error {
+	return downloadRejection{reason: reason, cause: cause}
+}
+
+// downloadError explains to the caller why a download_url was not fetched. A
+// link that is slow, broken, or refused is theirs to replace.
+func downloadError(ctx context.Context, err error) error {
+	message := "download_url could not be downloaded."
+	var rejection downloadRejection
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		message = "Downloading download_url timed out."
+	} else if errors.As(err, &rejection) {
+		message = "download_url was rejected: " + rejection.reason + "."
+	}
+	return types.CodedError{Code: "INVALID_ARGUMENT", Message: message, Err: err}
 }
 
 func (f *SecureRemoteFileFetcher) withDefaults() *SecureRemoteFileFetcher {
@@ -197,21 +220,21 @@ func (s *secureRemoteFetchState) dialContext(ctx context.Context, network string
 	defer cancel()
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
-		return nil, fmt.Errorf("invalid destination authority: %w", err)
+		return nil, rejectDownload("its host or port is invalid", err)
 	}
 	authority := net.JoinHostPort(strings.ToLower(host), port)
 	s.mutex.Lock()
 	expected := append([]netip.Addr(nil), s.expected[authority]...)
 	s.mutex.Unlock()
 	if len(expected) == 0 {
-		return nil, errors.New("destination was not validated")
+		return nil, rejectDownload("its destination was not validated", nil)
 	}
 	current, err := resolvePublicAddresses(connectContext, s.fetcher.resolver, host)
 	if err != nil {
 		return nil, err
 	}
 	if !sameAddressSet(expected, current) {
-		return nil, errors.New("destination addresses changed between validation and connection")
+		return nil, rejectDownload("its destination addresses changed between validation and connection", nil)
 	}
 	pinned := net.JoinHostPort(current[0].String(), port)
 	return s.fetcher.dialContext(connectContext, network, pinned)
@@ -219,21 +242,21 @@ func (s *secureRemoteFetchState) dialContext(ctx context.Context, network string
 
 func canonicalRemoteAuthority(target *url.URL) (string, string, error) {
 	if target == nil || target.Opaque != "" {
-		return "", "", errors.New("download URL must be hierarchical")
+		return "", "", rejectDownload("it must be an absolute HTTP or HTTPS URL", nil)
 	}
 	scheme := strings.ToLower(target.Scheme)
 	if scheme != "http" && scheme != "https" {
-		return "", "", errors.New("download URL must use HTTP or HTTPS")
+		return "", "", rejectDownload("it must use HTTP or HTTPS", nil)
 	}
 	if target.User != nil {
-		return "", "", errors.New("download URL must not contain embedded credentials")
+		return "", "", rejectDownload("it must not contain embedded credentials", nil)
 	}
 	host := strings.ToLower(target.Hostname())
 	if host == "" {
-		return "", "", errors.New("download URL host is required")
+		return "", "", rejectDownload("it has no host", nil)
 	}
 	if strings.Contains(host, "%") {
-		return "", "", errors.New("IPv6 zone identifiers are not allowed")
+		return "", "", rejectDownload("IPv6 zone identifiers are not allowed", nil)
 	}
 	port := target.Port()
 	if port == "" {
@@ -245,7 +268,7 @@ func canonicalRemoteAuthority(target *url.URL) (string, string, error) {
 	}
 	portNumber, err := strconv.Atoi(port)
 	if err != nil || portNumber < 1 || portNumber > 65535 {
-		return "", "", errors.New("download URL port is invalid")
+		return "", "", rejectDownload("its port is invalid", nil)
 	}
 	return net.JoinHostPort(host, port), host, nil
 }
@@ -254,7 +277,7 @@ func resolvePublicAddresses(ctx context.Context, resolver ipResolver, host strin
 	if parsed, err := netip.ParseAddr(host); err == nil {
 		parsed = parsed.Unmap()
 		if !isPublicRemoteAddress(parsed) {
-			return nil, fmt.Errorf("destination address %s is not public", parsed)
+			return nil, rejectDownload("its destination address is not public", nil)
 		}
 		return []netip.Addr{parsed}, nil
 	}
@@ -263,23 +286,23 @@ func resolvePublicAddresses(ctx context.Context, resolver ipResolver, host strin
 	}
 	resolved, err := resolver.LookupIPAddr(ctx, host+".")
 	if err != nil {
-		return nil, fmt.Errorf("could not resolve destination host: %w", err)
+		return nil, rejectDownload("its host could not be resolved", err)
 	}
 	if len(resolved) == 0 {
-		return nil, errors.New("destination host resolved to no addresses")
+		return nil, rejectDownload("its host resolved to no addresses", nil)
 	}
 	unique := map[netip.Addr]struct{}{}
 	for _, candidate := range resolved {
 		if candidate.Zone != "" {
-			return nil, errors.New("resolved address contains an IPv6 zone")
+			return nil, rejectDownload("its host resolved to an address with an IPv6 zone", nil)
 		}
 		address, ok := netip.AddrFromSlice(candidate.IP)
 		if !ok {
-			return nil, errors.New("destination host resolved to an invalid address")
+			return nil, rejectDownload("its host resolved to an invalid address", nil)
 		}
 		address = address.Unmap()
 		if !isPublicRemoteAddress(address) {
-			return nil, fmt.Errorf("destination address %s is not public", address)
+			return nil, rejectDownload("its destination address is not public", nil)
 		}
 		unique[address] = struct{}{}
 	}
@@ -293,25 +316,25 @@ func resolvePublicAddresses(ctx context.Context, resolver ipResolver, host strin
 
 func validateRemoteHostname(host string) error {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
-		return errors.New("local destination hostnames are not allowed")
+		return rejectDownload("local hostnames are not allowed", nil)
 	}
 	switch host {
 	case "metadata.google.internal", "metadata.goog", "instance-data.ec2.internal":
-		return errors.New("cloud metadata hostnames are not allowed")
+		return rejectDownload("cloud metadata hostnames are not allowed", nil)
 	}
 	if len(host) > 253 || strings.HasSuffix(host, ".") || !strings.Contains(host, ".") {
-		return errors.New("destination hostname is ambiguous")
+		return rejectDownload("its hostname is ambiguous", nil)
 	}
 	if looksLikeNonCanonicalIP(host) {
-		return errors.New("non-canonical numeric hostnames are not allowed")
+		return rejectDownload("non-canonical numeric hostnames are not allowed", nil)
 	}
 	for _, label := range strings.Split(host, ".") {
 		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return errors.New("destination hostname is invalid")
+			return rejectDownload("its hostname is invalid", nil)
 		}
 		for _, character := range label {
 			if (character < 'a' || character > 'z') && (character < '0' || character > '9') && character != '-' {
-				return errors.New("destination hostname contains unsupported characters")
+				return rejectDownload("its hostname contains unsupported characters", nil)
 			}
 		}
 	}

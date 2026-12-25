@@ -41,7 +41,7 @@ func (s *Server) oauthGrants(w http.ResponseWriter, r *http.Request) {
 	}
 	grants, err := s.service.ListOAuthGrants(r.Context(), *authContext)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	mcpURL := ""
@@ -66,7 +66,7 @@ func (s *Server) oauthGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.service.RevokeOAuthGrant(r.Context(), *authContext, grantID); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": true})

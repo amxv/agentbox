@@ -13,7 +13,7 @@ func (s *Server) ownerIssuePasswordReset(w http.ResponseWriter, r *http.Request,
 	}
 	result, err := s.service.IssueUserPasswordReset(r.Context(), authContext, userID)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -34,13 +34,13 @@ func (s *Server) authPasswordResetInspect(w http.ResponseWriter, r *http.Request
 	var input struct {
 		Token string `json:"token"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	inspection, err := s.service.InspectUserPasswordReset(r.Context(), input.Token)
 	if err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, inspection)
@@ -55,12 +55,12 @@ func (s *Server) authPasswordResetComplete(w http.ResponseWriter, r *http.Reques
 		Token    string `json:"token"`
 		Password string `json:"password"`
 	}
-	if err := parseJSON(r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+	if err := parseJSON(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
 		return
 	}
 	if err := s.service.CompleteUserPasswordReset(r.Context(), input.Token, input.Password); err != nil {
-		writeServiceError(w, err)
+		writeServiceError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
