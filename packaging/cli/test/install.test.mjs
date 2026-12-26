@@ -33,6 +33,19 @@ test("Windows ARM64 install selects the ARM64 executable", () => {
   assert.equal(readFileSync(join(root, "bin", "agentbox.exe"), "utf8"), "binary:win32-arm64");
 });
 
+test("x64 Node under Rosetta installs the Apple silicon executable", () => {
+  const { root } = fixture();
+  assert.equal(installNativeBinary(root, "darwin", "x64", () => true).key, "darwin-arm64");
+  assert.equal(readFileSync(join(root, "bin", "agentbox"), "utf8"), "binary:darwin-arm64");
+});
+
+test("an Intel Mac is refused and nothing changes", () => {
+  const { root, targets } = fixture();
+  assert.throws(() => installNativeBinary(root, "darwin", "x64", () => false), /needs a Mac with Apple silicon/);
+  assert.equal(existsSync(join(root, "bin")), false);
+  for (const target of Object.values(targets)) assert.equal(existsSync(target.source), true);
+});
+
 test("unsupported Windows CPU fails clearly", () => {
   const { root } = fixture();
   assert.throws(

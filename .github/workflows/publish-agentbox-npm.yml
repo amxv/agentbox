@@ -109,7 +109,6 @@ jobs:
           mkdir -p release-assets
           cp "amxv-agentbox-${PACKAGE_VERSION}.tgz" "release-assets/amxv-agentbox-${PACKAGE_VERSION}.tgz"
           tar -C packaging/cli/vendor/darwin-arm64 -czf "release-assets/agentbox-${PACKAGE_VERSION}-darwin-arm64.tar.gz" agentbox
-          tar -C packaging/cli/vendor/darwin-amd64 -czf "release-assets/agentbox-${PACKAGE_VERSION}-darwin-amd64.tar.gz" agentbox
           tar -C packaging/cli/vendor/linux-arm64 -czf "release-assets/agentbox-${PACKAGE_VERSION}-linux-arm64.tar.gz" agentbox
           tar -C packaging/cli/vendor/linux-amd64 -czf "release-assets/agentbox-${PACKAGE_VERSION}-linux-amd64.tar.gz" agentbox
           cd packaging/cli/vendor/windows-amd64

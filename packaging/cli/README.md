@@ -17,8 +17,7 @@ npx @amxv/agentbox --version
 
 The npm package includes prebuilt binaries for:
 
-- macOS arm64
-- macOS x64
+- macOS on Apple silicon (arm64)
 - Linux arm64
 - Linux x64
 - Windows arm64

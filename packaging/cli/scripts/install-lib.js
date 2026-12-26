@@ -1,11 +1,16 @@
+import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+// Node reports x64 when it runs under Rosetta, so ask for the chip itself.
+export function hasAppleSilicon() {
+  return spawnSync("/usr/sbin/sysctl", ["-n", "hw.optional.arm64"], { encoding: "utf8" }).stdout?.trim() === "1";
+}
 
 export function installTargets(packageRoot) {
   const binDir = join(packageRoot, "bin");
   return {
     "darwin-arm64": { source: join(packageRoot, "vendor", "darwin-arm64", "agentbox"), dest: join(binDir, "agentbox") },
-    "darwin-x64": { source: join(packageRoot, "vendor", "darwin-amd64", "agentbox"), dest: join(binDir, "agentbox") },
     "linux-arm64": { source: join(packageRoot, "vendor", "linux-arm64", "agentbox"), dest: join(binDir, "agentbox") },
     "linux-x64": { source: join(packageRoot, "vendor", "linux-amd64", "agentbox"), dest: join(binDir, "agentbox") },
     "win32-x64": {
@@ -19,7 +24,13 @@ export function installTargets(packageRoot) {
   };
 }
 
-export function installNativeBinary(packageRoot, platform, arch) {
+export function installNativeBinary(packageRoot, platform, nodeArch, appleSilicon = hasAppleSilicon) {
+  let arch = nodeArch;
+  if (platform === "darwin" && nodeArch === "x64") {
+    if (!appleSilicon()) throw new Error("agentbox needs a Mac with Apple silicon.");
+    arch = "arm64";
+  }
+
   const targets = installTargets(packageRoot);
   const key = `${platform}-${arch}`;
   const target = targets[key];
@@ -28,7 +39,7 @@ export function installNativeBinary(packageRoot, platform, arch) {
     throw new Error(
       [
         `Unsupported platform for @amxv/agentbox: ${platform}/${arch}.`,
-        "Supported targets: darwin/arm64, darwin/x64, linux/arm64, linux/x64, windows/arm64, windows/x64."
+        "Supported targets: darwin/arm64, linux/arm64, linux/x64, windows/arm64, windows/x64."
       ].join(" ")
     );
   }
