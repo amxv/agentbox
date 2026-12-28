@@ -28,6 +28,7 @@ import { isThreadUnread, markAllThreadsRead, unreadPosts, type ReaderState } fro
 import { NeedsConnection, SavedCopyNotice } from "../components/saved-copy-notice";
 import { peekSavedCopy } from "../components/saved-copies";
 import { saveNewestThreads } from "../components/save-newest";
+import { useAttendedPolling } from "../components/use-attended-polling";
 import { isShareWaiting, receiveShares } from "../components/shares";
 import { forgetDeletedThread, lastDeletedThread, restoreThread, type DeletedThread } from "../components/thread-changes";
 import { ThreadSourceIcon, NamedIcon } from "../components/thread-source-icon";
@@ -88,7 +89,6 @@ const initialThreadPage: ThreadPageInfo = { limit: 50, has_more: false };
 const visiblePollIntervalMs = 30_000;
 const searchedPollIntervalMs = 60_000;
 const fullRefreshAfterInactiveMs = 15_000;
-const autoRefreshDedupMs = 1_000;
 
 function threadQuery(filter: BoardFilter, searchQuery: string, cursor?: string, limit = 50) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -187,8 +187,6 @@ export function BoardView() {
   const outOfTouch = useRef(false);
   const refreshInFlight = useRef<Promise<void> | null>(null);
   const latestCheckInFlight = useRef<Promise<void> | null>(null);
-  const inactiveSince = useRef<number | null>(null);
-  const lastAutoRefreshAt = useRef(0);
 
   useEffect(forgetDeletedThread, []);
 
@@ -340,70 +338,13 @@ export function BoardView() {
     return check;
   }, [activeFilter, refreshThreadsSilently, router, submittedQuery]);
 
-  useEffect(() => {
-    let pollTimer: number | null = null;
-
-    function stopPolling() {
-      if (pollTimer !== null) window.clearInterval(pollTimer);
-      pollTimer = null;
+  useAttendedPolling({
+    intervalMs: submittedQuery ? searchedPollIntervalMs : visiblePollIntervalMs,
+    check({ awayMs }) {
+      if (awayMs >= fullRefreshAfterInactiveMs) void refreshThreadsSilently();
+      else void checkLatestThread();
     }
-
-    function startPolling() {
-      stopPolling();
-      if (document.hidden || !document.hasFocus()) return;
-      pollTimer = window.setInterval(() => {
-        void checkLatestThread();
-      }, submittedQuery ? searchedPollIntervalMs : visiblePollIntervalMs);
-    }
-
-    function markInactive() {
-      if (inactiveSince.current === null) inactiveSince.current = Date.now();
-      stopPolling();
-    }
-
-    function refreshOnReturn() {
-      if (document.hidden || !document.hasFocus()) return;
-      const now = Date.now();
-      const inactiveFor = inactiveSince.current === null ? 0 : now - inactiveSince.current;
-      inactiveSince.current = null;
-      startPolling();
-      if (now - lastAutoRefreshAt.current < autoRefreshDedupMs && !outOfTouch.current) return;
-      lastAutoRefreshAt.current = now;
-      if (inactiveFor >= fullRefreshAfterInactiveMs) {
-        void refreshThreadsSilently();
-      } else {
-        void checkLatestThread();
-      }
-    }
-
-    function handleVisibilityChange() {
-      if (document.hidden) markInactive();
-      else refreshOnReturn();
-    }
-
-    function handlePageShow(event: PageTransitionEvent) {
-      if (event.persisted) {
-        lastAutoRefreshAt.current = Date.now();
-        void refreshThreadsSilently();
-      }
-    }
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("blur", markInactive);
-    window.addEventListener("focus", refreshOnReturn);
-    window.addEventListener("online", refreshOnReturn);
-    window.addEventListener("pageshow", handlePageShow);
-    startPolling();
-
-    return () => {
-      stopPolling();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("blur", markInactive);
-      window.removeEventListener("focus", refreshOnReturn);
-      window.removeEventListener("online", refreshOnReturn);
-      window.removeEventListener("pageshow", handlePageShow);
-    };
-  }, [checkLatestThread, refreshThreadsSilently, submittedQuery]);
+  });
 
   async function loadMoreThreads() {
     const cursor = threadPage.next_cursor;

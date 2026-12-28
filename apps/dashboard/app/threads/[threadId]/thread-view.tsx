@@ -50,6 +50,7 @@ import { NeedsConnection, SavedCopyNotice } from "../../components/saved-copy-no
 import { noteThreadOpened } from "../../components/saved-copies";
 import { ThreadSourceIcon } from "../../components/thread-source-icon";
 import { clearNotifications } from "../../components/notifications";
+import { useAttendedPolling } from "../../components/use-attended-polling";
 import { useOffline } from "../../components/use-offline";
 import { ThreadMarkdownPreviewButton, useThreadMarkdownPreview } from "../../components/thread-markdown-preview";
 import { isPlainTextMessage } from "./markdown-utils";
@@ -261,7 +262,6 @@ function OpenThread({ threadId }: { threadId: string }) {
   const markdownPreview = useThreadMarkdownPreview(threadId);
   useThreadTitle(thread);
   const currentThread = useRef<Thread | null>(null);
-  const probedAt = useRef(Date.now());
   const pendingProbe = useRef(false);
   const previewRequests = useRef(new Map<string, AbortController>());
 
@@ -357,66 +357,41 @@ function OpenThread({ threadId }: { threadId: string }) {
   useEffect(() => { void noteThreadOpened(threadId); }, [threadId]);
 
   const outOfTouch = savedAt !== undefined || needsConnection;
-  useEffect(() => {
-    const controller = new AbortController();
-    probedAt.current = Date.now();
-
-    async function checkForNewMessages() {
-      if (document.hidden || pendingProbe.current) return;
-      if (!outOfTouch && !currentThread.current) return;
-      pendingProbe.current = true;
-      probedAt.current = Date.now();
-      try {
-        if (outOfTouch) {
-          // A thread that was saved, or never came, has to be loaded whether or not anything changed.
-          await loadThread({ quiet: true, signal: controller.signal });
-          return;
-        }
-        const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/activity`, {
-          cache: "no-store", signal: controller.signal
-        });
-        if (response.status === 401) {
-          router.replace(loginPathForCurrentPage());
-          return;
-        }
-        if (response.status === 404) {
-          await loadThread({ quiet: true, signal: controller.signal });
-          return;
-        }
-        if (!response.ok) return;
-        const data = await response.json();
-        if (!controller.signal.aborted && data.updated_at !== currentThread.current?.updated_at) {
-          await loadThread({ quiet: true, signal: controller.signal });
-        }
-      } catch {
-        // Background polling is best-effort; leave the existing reader usable.
-      } finally {
-        pendingProbe.current = false;
+  async function checkForNewMessages(signal: AbortSignal) {
+    if (pendingProbe.current) return;
+    if (!outOfTouch && !currentThread.current) return;
+    pendingProbe.current = true;
+    try {
+      if (outOfTouch) {
+        // A thread that was saved, or never came, has to be loaded whether or not anything changed.
+        await loadThread({ quiet: true, signal });
+        return;
       }
-    }
-
-    function resume() {
-      if (!document.hidden && Date.now() - probedAt.current >= THREAD_POLL_INTERVAL_MS) {
-        void checkForNewMessages();
+      const response = await apiFetch(`/api/threads/${encodeURIComponent(threadId)}/activity`, { cache: "no-store", signal });
+      if (response.status === 401) {
+        router.replace(loginPathForCurrentPage());
+        return;
       }
+      if (response.status === 404) {
+        await loadThread({ quiet: true, signal });
+        return;
+      }
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!signal.aborted && data.updated_at !== currentThread.current?.updated_at) {
+        await loadThread({ quiet: true, signal });
+      }
+    } catch {
+      // Background polling is best-effort; leave the existing reader usable.
+    } finally {
+      pendingProbe.current = false;
     }
+  }
 
-    function reconnect() {
-      if (outOfTouch) void checkForNewMessages();
-    }
-
-    const timer = window.setInterval(() => { void checkForNewMessages(); }, THREAD_POLL_INTERVAL_MS);
-    document.addEventListener("visibilitychange", resume);
-    window.addEventListener("focus", resume);
-    window.addEventListener("online", reconnect);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("focus", resume);
-      window.removeEventListener("online", reconnect);
-    };
-  }, [loadThread, outOfTouch, router, threadId]);
+  useAttendedPolling({
+    intervalMs: THREAD_POLL_INTERVAL_MS,
+    check({ signal }) { void checkForNewMessages(signal); }
+  });
 
   useEffect(() => {
     const assets = thread?.messages.flatMap((message) => message.assets).filter(isPreviewableImage) ?? [];
