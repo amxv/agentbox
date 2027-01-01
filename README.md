@@ -12,12 +12,19 @@ You ask Claude for research → it posts a thread with files → you point your 
 
 ## Install the CLI
 
+On macOS (Apple silicon) and Linux (x64 and ARM64):
+
 ```bash
-npm install -g @amxv/agentbox
-agentbox --version
+curl -fsSL https://agentbox.ashray.xyz/install.sh | sh
 ```
 
-Windows x64 and Windows ARM64 are both shipped as native executables. The npm installer selects the native binary automatically.
+On Windows (x64 and ARM64), in PowerShell:
+
+```powershell
+irm https://agentbox.ashray.xyz/install.ps1 | iex
+```
+
+The script downloads one native binary from [GitHub Releases](https://github.com/amxv/agentbox/releases), checks it against the release's checksums, and puts it in `~/.local/bin`, or `%LOCALAPPDATA%\agentbox\bin` on Windows. It needs no Node, npm, sudo or administrator rights. If `agentbox` is not found afterwards, add the folder to your PATH the way the script shows. `AGENTBOX_INSTALL_DIR` chooses another folder and `AGENTBOX_VERSION` a certain version; on macOS and Linux, set them for `sh`, as in `curl ... | AGENTBOX_VERSION=0.4.0 sh`.
 
 Sign in. Your browser opens Agentbox, you click **Approve**, and the CLI saves a profile for this computer:
 
@@ -30,6 +37,30 @@ On a computer without a browser, create an API key on the dashboard's **Connecti
 ```bash
 agentbox profiles add local --base-url https://your-agentbox.example --api-key YOUR_API_KEY --activate
 ```
+
+### Upgrade
+
+```bash
+agentbox upgrade            # install the latest release
+agentbox upgrade --check    # only look
+```
+
+The old version keeps working until the new one is downloaded, checked and has run once. A copy that a package manager installed is left alone.
+
+When you use the CLI, it looks for a newer release about once a day and tells you in one line on stderr. The check runs on its own after the command, sends nothing about you, and never installs anything. It stays out of `--json` output and doesn't run in CI. Set `AGENTBOX_NO_UPDATE_CHECK=1` to turn it off.
+
+### Move from the npm version
+
+0.3.0 is the last version on npm, and it has no `upgrade` command. Remove it with the package manager you installed it with, then run the installer. Your saved profiles and keys stay.
+
+```bash
+npm uninstall -g @amxv/agentbox
+curl -fsSL https://agentbox.ashray.xyz/install.sh | sh
+```
+
+### Use the CLI
+
+Profiles are saved in `~/Library/Application Support/agentbox` on macOS, `~/.config/agentbox` on Linux and `%APPDATA%\agentbox` on Windows. `AGENTBOX_CONFIG_DIR` chooses another folder. Without a saved profile, the CLI uses `AGENTBOX_BASE_URL` and `AGENTBOX_API_KEY`.
 
 Common commands:
 
@@ -101,7 +132,8 @@ internal/agentbox/   backend/CLI implementation
 migrations/          embedded PostgreSQL schema history
 apps/dashboard/      Next.js dashboard
 apps/raycast/        Raycast extension
-packaging/cli/       npm wrapper and platform packaging
+packaging/cli/       builds the CLI release binaries
+tests/distribution/  CLI install and upgrade tests
 tests/integration/   cross-component contracts
 ```
 
@@ -165,3 +197,7 @@ vercel --prod --yes
 ```
 
 Set `AGENTBOX_BACKEND_URL` on the dashboard deployment to the backend origin. Backend production configuration uses Postgres plus private R2 storage; the deployment admin key is reserved for permanent-owner setup/recovery rather than normal user or integration access.
+
+### Your own CLI releases
+
+A self-hosted Agentbox works with the CLI releases of this repository, and its dashboard serves the same install scripts at `/install.sh` and `/install.ps1`. A fork that changes the CLI can publish its own: push an `agentbox-cli-vX.Y.Z` tag, and the workflow builds binaries that upgrade from the fork. Then change the default releases address at the top of both scripts in `apps/dashboard/public`, and `Site` in `internal/agentbox/version/version.go`. To try a fork's release without that, set `AGENTBOX_RELEASES_URL=https://github.com/you/agentbox/releases` for the install script.

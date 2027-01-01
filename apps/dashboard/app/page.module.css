@@ -397,6 +397,6 @@
   .heroTitle { font-size: 15vw; line-height: 1.04; }
   .heroFoot { margin-top: 48px; }
   .detailGrid { grid-template-columns: minmax(0, 1fr); }
-  .install { gap: 10px; padding-left: 16px; }
-  .install code { font-size: 12px; gap: 8px; }
+  .install { gap: 10px; padding-left: 16px; border-radius: 24px; }
+  .install code { font-size: 12px; gap: 8px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 }

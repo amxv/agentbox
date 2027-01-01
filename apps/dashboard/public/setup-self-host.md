@@ -19,10 +19,23 @@ You need:
 
 ## 1. Install the CLI
 
+On macOS and Linux:
+
 ```bash
-npm install -g @amxv/agentbox
+curl -fsSL https://agentbox.ashray.xyz/install.sh | sh
 agentbox --version
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://agentbox.ashray.xyz/install.ps1 | iex
+agentbox --version
+```
+
+It needs no Node, npm or administrator rights. If `agentbox` is not found afterwards, add the folder to your PATH the way the installer shows. `agentbox upgrade` installs a newer version later. About once a day the CLI looks for one and tells you; `AGENTBOX_NO_UPDATE_CHECK=1` turns that off.
+
+Your dashboard serves the same scripts once it is deployed, so `https://YOUR-DASHBOARD.vercel.app/install.sh` works too.
 
 ## 2. Prepare Postgres and R2
 

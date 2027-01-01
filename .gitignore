@@ -1,10 +1,6 @@
 node_modules
 .next
 dist
-packaging/cli/LICENSE
-packaging/cli/vendor/
-packaging/cli/bin/agentbox
-packaging/cli/bin/agentbox.exe
 .env
 .env.*
 .vercel

@@ -24,7 +24,7 @@ help:
 	  '  make dev-backend           run the Go API' \
 	  '  make dev-dashboard         run the Next.js dashboard' \
 	  '  make build-cli             build dist/agentbox' \
-	  '  make package-cli           prepare all npm CLI platform binaries' \
+	  '  make package-cli           build every CLI release binary and its checksums into dist/release' \
 	  '  make migrate               apply checked-in database migrations'
 
 setup: setup-dashboard setup-raycast
@@ -56,8 +56,7 @@ check-backend:
 	go test ./cmd/api ./internal/agentbox/assets ./internal/agentbox/auth ./internal/agentbox/config ./internal/agentbox/db ./internal/agentbox/httpapi ./internal/agentbox/identity ./internal/agentbox/mcpserver ./internal/agentbox/service ./internal/agentbox/types ./internal/agentbox/validate
 
 check-cli:
-	go test ./cmd/agentbox ./internal/agentbox/cli ./internal/agentbox/profiles
-	cd packaging/cli && npm test
+	go test ./cmd/agentbox ./internal/agentbox/cli ./internal/agentbox/profiles ./internal/agentbox/selfupdate ./tests/distribution
 	@mkdir -p dist
 	go build -o dist/agentbox ./cmd/agentbox
 
@@ -98,7 +97,7 @@ build-cli:
 	go build -o dist/agentbox ./cmd/agentbox
 
 package-cli:
-	node ./packaging/cli/prepare.mjs
+	./packaging/cli/build-release.sh
 
 migrate:
 	go run ./cmd/migrate

@@ -958,7 +958,7 @@ func TestHTTPOnboardingIsBrowserOnlyExplicitAndResumable(t *testing.T) {
 		}
 	}
 	localResponse, local := createConnector("local", false)
-	if localResponse.Code != http.StatusCreated || local.Credential.Name != "Local CLI" || !strings.Contains(local.ProfileCommand, "--user-id 'usr_onboarding'") || !strings.Contains(local.SetupPrompt, "npm install -g @amxv/agentbox") || !strings.Contains(local.SetupPrompt, "agentbox list") {
+	if localResponse.Code != http.StatusCreated || local.Credential.Name != "Local CLI" || !strings.Contains(local.ProfileCommand, "--user-id 'usr_onboarding'") || !strings.Contains(local.SetupPrompt, "curl -fsSL https://agentbox.example/install.sh | sh") || !strings.Contains(local.SetupPrompt, "agentbox list") {
 		t.Fatalf("local status=%d payload=%#v body=%s", localResponse.Code, local, localResponse.Body.String())
 	}
 	duplicateResponse, _ := createConnector("local", false)

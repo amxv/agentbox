@@ -12,7 +12,8 @@ internal/agentbox/   canonical product implementation shared by backend and CLI
 migrations/          embedded ordered PostgreSQL migrations
 apps/dashboard/      Next.js user/admin dashboard and current public web surfaces
 apps/raycast/        independent Raycast extension
-packaging/cli/       @amxv/agentbox npm distribution wrapper
+packaging/cli/       builds the binaries and checksums of a CLI release
+tests/distribution/  installs and upgrades real CLI binaries from a stand-in for GitHub Releases
 tests/integration/   cross-component dashboard/backend contracts
 ```
 
@@ -112,12 +113,14 @@ The dashboard needs `AGENTBOX_BACKEND_URL` pointing to the Go backend. Do not de
 
 ## CLI packaging and releases
 
-The Go CLI version is `internal/agentbox/version/version.go`; the npm wrapper is `packaging/cli/package.json`. Build distribution artifacts with:
+GitHub Releases is the only way the CLI is published. Its version is `internal/agentbox/version/version.go`. `make package-cli` builds what a release contains into `dist/release`.
 
-```bash
-make package-cli
-npm pack --dry-run ./packaging/cli
-```
+- The dashboard serves the install scripts, `apps/dashboard/public/install.sh` and `install.ps1`. They go live when the dashboard deploys, without a CLI release.
+- `internal/agentbox/selfupdate` holds `agentbox upgrade` and the daily check. The check runs in a separate process after the command, so a command never waits for it, and its notice goes to stderr only. Agents run this CLI all day: keep the notice to one line a day, and out of `--json` output.
+- Installed CLIs and self-hosted dashboards of every age depend on the tag `agentbox-cli-vX.Y.Z`, the file names `agentbox_<system>_<processor>[.exe]` and `SHA256SUMS`, and on GitHub's latest release being a CLI release. Don't change them. Publish any other kind of release in this repository with `--latest=false`.
+- Nothing may install without a matching checksum, write through a link, or replace a file that a package manager owns.
+
+After changing any of this, run `make check-cli`. Windows runs only in CI: `gh workflow run verify.yml --ref <branch>`.
 
 For an actual release, follow `.agents/skills/agentbox-cli-release/SKILL.md`.
 
@@ -126,7 +129,7 @@ For an actual release, follow `.agents/skills/agentbox-cli-release/SKILL.md`.
 - Keep the root Go module as the canonical backend/CLI implementation. Do not add a Go workspace or JS monorepo framework without a concrete need.
 - Keep dashboard dependencies and scripts inside `apps/dashboard`; installing it must not compile the Go CLI.
 - Keep Raycast independent under `apps/raycast`.
-- Keep npm distribution mechanics under `packaging/cli`; generated binaries and copied licenses remain ignored.
+- Keep the CLI free of Node and npm. Release binaries are built into the ignored `dist/`.
 - Preserve migration history. New schema changes get a new ordered migration rather than editing applied migrations.
 - Prefer behavior and protocol contracts over tests that grep source spelling.
 - Keep temporary plans and handoffs out of the product tree.

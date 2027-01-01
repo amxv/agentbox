@@ -20,6 +20,7 @@ import (
 
 	"agentbox/internal/agentbox/messageformat"
 	"agentbox/internal/agentbox/profiles"
+	"agentbox/internal/agentbox/selfupdate"
 	"agentbox/internal/agentbox/types"
 	"agentbox/internal/agentbox/version"
 )
@@ -30,6 +31,8 @@ type Runner struct {
 	Stdin       io.Reader
 	HTTPClient  *http.Client
 	RunExternal ExternalCommandFunc
+
+	command string // what run was asked to do, empty for help and --version
 }
 
 type RuntimeConfig struct {
@@ -121,7 +124,14 @@ func (values *repeatedStringFlag) Set(value string) error {
 }
 
 func Main(args []string) int {
-	return NewRunner().Run(args)
+	if len(args) == 1 && args[0] == selfupdate.CheckCommand {
+		checkForRelease()
+		return 0
+	}
+	runner := NewRunner()
+	code := runner.Run(args)
+	runner.afterCommand(args, code == 0)
+	return code
 }
 
 func NewRunner() *Runner {
@@ -194,6 +204,11 @@ func (r *Runner) run(args []string) error {
 	case "--version", "-v", "version":
 		fmt.Fprintln(r.Stdout, version.Version)
 		return nil
+	}
+	r.command = cmd
+	switch cmd {
+	case "upgrade":
+		return r.runUpgrade(cmdArgs)
 	case "profiles":
 		return r.runProfiles(cmdArgs, *profileName)
 	case "login":
@@ -273,6 +288,7 @@ Commands:
   visibility <thread-id>  inspect or change thread visibility
   download <thread-id>    download all or one numbered attachment from a thread
   post <thread-id>        add a message to a thread
+  upgrade                 upgrade this command to the latest release
 
 Run "agentbox <command> --help" for command-specific usage.`)
 }
@@ -310,6 +326,13 @@ Print the MCP URL and the steps to connect ChatGPT. ChatGPT signs in through the
 		"raycast-key": `Usage: agentbox raycast-key <installation-label> [--json]
 
 Create an independently labeled user-owned Raycast credential and print the complete developer-mode setup bundle.`,
+		"upgrade": upgradeUsage + `
+
+Upgrade this command to the latest release, or do nothing when it is current. The download is checked against the release's checksums before it replaces anything, and your profiles are not touched.
+
+Use --check to see whether there is a newer version without installing it.
+
+When you use agentbox, it looks for a newer release about once a day and tells you on stderr. It never installs one by itself. Set AGENTBOX_NO_UPDATE_CHECK=1 to turn that off.`,
 		"deploy": `Usage: agentbox deploy vercel
 
 Print the Vercel commands for deploying the backend and optional dashboard. This command does not mutate Vercel projects or env vars.`,

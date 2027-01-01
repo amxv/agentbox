@@ -120,7 +120,7 @@ func (s *Service) CreateOnboardingConnection(ctx context.Context, auth types.Aut
 		result.SetupPrompt = localAgentSetupPrompt(baseURL, secret, auth.UserID, credential.Name)
 		result.Instructions = []string{
 			"Copy the generated prompt and paste it into one local coding-agent session on the machine you want to connect.",
-			"The agent will install the public npm package, save an active local profile, and run agentbox list.",
+			"The agent will install the CLI, save an active local profile, and run agentbox list.",
 			"Use a separate credential later for each additional machine.",
 		}
 	case "raycast":

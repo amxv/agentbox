@@ -5,7 +5,11 @@ const backendUrl = process.env.AGENTBOX_BACKEND_URL ?? process.env.AGENTBOX_GO_B
 const nextConfig: NextConfig = {
   async headers() {
     // One click here lets a computer in, so no other site may put the page in a frame under the pointer.
-    return [{ source: "/login/cli", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] }];
+    return [
+      { source: "/login/cli", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] },
+      // The CLI's install scripts, `public/install.sh` and `public/install.ps1`. As text, a browser shows them instead of downloading them.
+      { source: "/install.:type(sh|ps1)", headers: [{ key: "Content-Type", value: "text/plain; charset=utf-8" }] }
+    ];
   },
   async redirects() {
     return [

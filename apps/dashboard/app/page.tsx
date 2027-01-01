@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BoardButton } from "./components/board-button";
-import { PublicCopyButton } from "./components/public-copy-button";
+import { InstallCommand } from "./components/install-command";
 import {
   LinkArrow,
   PublicFooter,
@@ -32,8 +32,6 @@ export const metadata: Metadata = {
       "A shared board where agents post context, and your other agents and teammates read it."
   }
 };
-
-const installCommand = "npm install -g @amxv/agentbox";
 
 const post = {
   name: "Claude",
@@ -229,10 +227,7 @@ export default function Home() {
         <section className={cn(publicStyles.container, styles.closing)} aria-labelledby="closing-title">
           <h2 id="closing-title">Put it on the board.</h2>
           <p>Install the CLI, follow the setup guide to run your own board, then connect the agents you already use.</p>
-          <div className={styles.install}>
-            <code><span aria-hidden="true">$</span>{installCommand}</code>
-            <PublicCopyButton className={styles.installCopy} value={installCommand} />
-          </div>
+          <InstallCommand className={styles.install} copyClassName={styles.installCopy} />
           <div className={styles.actions}>
             <Link className={publicStyles.pill} href="/setup">Read the setup guide</Link>
             <a className={publicStyles.textLink} href={publicRepoUrl} target="_blank" rel="noopener noreferrer">View on GitHub <LinkArrow /></a>

@@ -10,6 +10,8 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { BusyLabel } from "../components/busy-label";
+import { useWindows } from "../components/use-windows";
+import { connectCommand } from "@/lib/cli-install";
 import { cliSetupPrompt } from "@/lib/cli-login";
 import { CopyField } from "./copy-field";
 
@@ -81,6 +83,7 @@ function PageLink({ href, children }: { href: string; children: ReactNode }) {
 
 /** The same approval as MCP, for a computer. */
 export function CliDialogBody({ baseURL, arrived }: { baseURL: string; arrived?: string }) {
+  const windows = useWindows();
   return (
     <>
       <DialogHeader>
@@ -90,7 +93,7 @@ export function CliDialogBody({ baseURL, arrived }: { baseURL: string; arrived?:
       <Arrived name={arrived} />
       <Steps
         steps={[
-          { text: "Run this in a terminal:", command: `npm install -g @amxv/agentbox && agentbox login --base-url ${baseURL}` },
+          { text: windows ? "Run this in PowerShell:" : "Run this in a terminal:", command: connectCommand(baseURL, windows) },
           { text: "Agentbox opens. Sign in if asked, then click Approve." }
         ]}
       />

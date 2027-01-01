@@ -11,6 +11,7 @@ import {
   publicRepoUrl,
   publicStyles
 } from "../components/public-shell";
+import { installCommand, PUBLIC_SITE } from "@/lib/cli-install";
 import { cn } from "@/lib/utils";
 import styles from "./setup.module.css";
 
@@ -30,8 +31,8 @@ const chapters = [
     steps: [
       {
         title: "Install the native CLI",
-        body: "The npm package delivers the correct small Go binary for the current platform. Use it for provisioning, profiles, health checks, key management, and surface setup.",
-        code: "npm install -g @amxv/agentbox\nagentbox --version"
+        body: "One command installs the small Go binary for your computer. Use it for provisioning, profiles, health checks, key management, and surface setup.",
+        code: `# macOS and Linux\n${installCommand(PUBLIC_SITE, false)}\n\n# Windows, in PowerShell\n${installCommand(PUBLIC_SITE, true)}\n\nagentbox --version`
       },
       {
         title: "Prepare Postgres and R2",

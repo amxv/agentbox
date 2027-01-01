@@ -1,0 +1,94 @@
+name: Release Agentbox CLI
+
+# A tag publishes a GitHub Release. Started by hand on a branch, this builds and
+# tries every binary, and publishes nothing.
+on:
+  push:
+    tags:
+      - "agentbox-cli-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cli-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Check that the tag matches the CLI version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="$(go run ./cmd/agentbox --version)"
+          if [ "agentbox-cli-v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "internal/agentbox/version/version.go says $version, and the tag is $GITHUB_REF_NAME." >&2
+            exit 1
+          fi
+      - name: Build the binaries and their checksums
+        env:
+          # A fork's binaries upgrade from the fork.
+          RELEASES_URL: ${{ github.server_url }}/${{ github.repository }}/releases
+        run: ./packaging/cli/build-release.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/release
+          if-no-files-found: error
+
+  # Installs, upgrades and runs on every system that gets a binary.
+  try:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-latest, file: agentbox_darwin_arm64 }
+          - { runner: ubuntu-latest, file: agentbox_linux_amd64 }
+          - { runner: ubuntu-24.04-arm, file: agentbox_linux_arm64 }
+          - { runner: windows-latest, file: agentbox_windows_amd64.exe }
+          - { runner: windows-11-arm, file: agentbox_windows_arm64.exe }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Run the released binary
+        shell: bash
+        run: |
+          chmod +x "release/${{ matrix.file }}"
+          version="$("release/${{ matrix.file }}" --version)"
+          test "$version" = "$(go run ./cmd/agentbox --version)"
+      - name: Test the CLI, the install scripts and upgrades
+        run: go test ./cmd/agentbox ./internal/agentbox/cli ./internal/agentbox/profiles ./internal/agentbox/selfupdate ./tests/distribution
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: try
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      # gh uploads every file to a draft first, so the latest release is never incomplete.
+      - name: Publish the GitHub Release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check --strict SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "Agentbox CLI v${GITHUB_REF_NAME#agentbox-cli-v}" --generate-notes ./*
