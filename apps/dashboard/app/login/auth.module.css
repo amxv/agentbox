@@ -89,7 +89,21 @@
 }
 .submit:hover:not(:disabled) { border-color: var(--pub-accent); background: var(--pub-accent); }
 .submit:active:not(:disabled) { transform: scale(.985); }
+.submit:focus-visible, .quiet:focus-visible { border-radius: 999px; }
 .submit:disabled { cursor: not-allowed; opacity: .32; }
+
+.quiet {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 8px;
+  border-radius: 999px;
+  color: var(--pub-muted);
+  font-size: 15px;
+  cursor: pointer;
+  transition: color 200ms ease, background 200ms ease;
+}
+.quiet:hover:not(:disabled) { background: var(--pub-wash); color: var(--pub-ink); }
+.quiet:disabled { cursor: not-allowed; opacity: .4; }
 
 .note {
   margin-top: 22px;

@@ -3,10 +3,28 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"agentbox/internal/agentbox/types"
 )
+
+const labelConflictMessage = "Another active key already has that name. Choose a different one."
+
+const maxConnectionName = 120
+
+// connectionName checks a new name for a key or a connected app.
+func connectionName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", types.InvalidArgument("A name is required.")
+	}
+	if utf8.RuneCountInString(name) > maxConnectionName {
+		return "", types.InvalidArgument(fmt.Sprintf("A name can have at most %d characters.", maxConnectionName))
+	}
+	return name, nil
+}
 
 func (s *Service) CreateAPIKey(ctx context.Context, auth types.AuthContext, name string) (types.APIKey, error) {
 	return s.CreateAPIKeyWithPurposeAndScopes(ctx, auth, name, "custom", defaultAPIKeyScopes())
@@ -30,7 +48,7 @@ func (s *Service) CreateAPIKeyWithPurposeAndScopes(ctx context.Context, auth typ
 	}
 	created, err := s.repo.CreateAPIKey(ctx, auth.UserID, name, normalizeCredentialPurpose(purpose), hashSecret(secret), tokenPrefix(secret), normalizeScopes(scopes))
 	if errors.Is(err, types.ErrCredentialLabelConflict) {
-		return types.APIKey{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: "An active credential already uses that label. Choose a distinct label or rotate that exact credential.", Err: err}
+		return types.APIKey{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: labelConflictMessage, Err: err}
 	}
 	if err != nil {
 		return types.APIKey{}, err
@@ -89,7 +107,7 @@ func (s *Service) CreateOnboardingConnection(ctx context.Context, auth types.Aut
 		return OnboardingConnectionResult{}, CodedError{Code: "ONBOARDING_CREDENTIAL_NOT_FOUND", Message: "This connector does not have an active credential to rotate. Reconnect it instead.", Err: err}
 	}
 	if errors.Is(err, types.ErrCredentialLabelConflict) {
-		return OnboardingConnectionResult{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: "An unrelated active credential already uses this connector label. Rename or revoke that credential before reconnecting onboarding.", Err: err}
+		return OnboardingConnectionResult{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: "An active key is already called “" + name + "”. Rename or disconnect it first.", Err: err}
 	}
 	if err != nil {
 		return OnboardingConnectionResult{}, err
@@ -162,7 +180,7 @@ func (s *Service) CreateRaycastInstallation(ctx context.Context, auth types.Auth
 	}
 	credential, err := s.repo.CreateRaycastAPIKey(ctx, auth.UserID, label, hashSecret(secret), tokenPrefix(secret), ConnectorAPIKeyScopes("raycast"), baseURL)
 	if errors.Is(err, types.ErrCredentialLabelConflict) {
-		return RaycastInstallationResult{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: "An active credential already uses that label. Choose a distinct installation label or rotate that exact credential.", Err: err}
+		return RaycastInstallationResult{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: labelConflictMessage, Err: err}
 	}
 	if err != nil {
 		return RaycastInstallationResult{}, err
@@ -203,6 +221,30 @@ func (s *Service) RotateAPIKeyByID(ctx context.Context, auth types.AuthContext, 
 		setup = &material
 	}
 	return *rotated, setup, nil
+}
+
+// RenameAPIKeyByID changes only the name of an active key. Posts made with it
+// keep the name they were made under. The key remembers its first name, and
+// giving that back is like never having renamed it.
+func (s *Service) RenameAPIKeyByID(ctx context.Context, auth types.AuthContext, keyID string, name string) (types.APIKey, error) {
+	if err := requireUserAuthContext(auth); err != nil {
+		return types.APIKey{}, err
+	}
+	name, err := connectionName(name)
+	if err != nil {
+		return types.APIKey{}, err
+	}
+	renamed, err := s.repo.RenameAPIKeyForUserByID(ctx, auth.UserID, strings.TrimSpace(keyID), name)
+	if errors.Is(err, types.ErrCredentialLabelConflict) {
+		return types.APIKey{}, CodedError{Code: "CREDENTIAL_LABEL_CONFLICT", Message: labelConflictMessage, Err: err}
+	}
+	if err != nil {
+		return types.APIKey{}, err
+	}
+	if renamed == nil {
+		return types.APIKey{}, CodedError{Code: "CREDENTIAL_NOT_FOUND", Message: "Credential not found.", Err: ErrAPIKeyNotFound}
+	}
+	return *renamed, nil
 }
 
 func (s *Service) RevokeAPIKeyByID(ctx context.Context, auth types.AuthContext, keyID string) error {

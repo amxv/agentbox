@@ -118,13 +118,7 @@ func (m *MemoryRepository) CreateOnboardingCredential(ctx context.Context, userI
 
 	var created types.APIKey
 	if rotate {
-		for keyIndex := range m.APIKeys {
-			if keyIndex != linkedKeyIndex && m.APIKeys[keyIndex].UserID == userID && strings.EqualFold(m.APIKeys[keyIndex].Name, name) && m.APIKeys[keyIndex].RevokedAt == nil {
-				return types.APIKey{}, types.OnboardingState{}, types.ErrCredentialLabelConflict
-			}
-		}
 		key := &m.APIKeys[linkedKeyIndex]
-		key.Name = name
 		key.Purpose = purpose
 		key.TokenHash = tokenHash
 		key.TokenPrefix = tokenPrefix
@@ -355,6 +349,34 @@ func (m *MemoryRepository) RotateAPIKeyForUserByID(_ context.Context, userID str
 		return &copyKey, resolvedBaseURL, nil
 	}
 	return nil, "", nil
+}
+
+func (m *MemoryRepository) RenameAPIKeyForUserByID(_ context.Context, userID string, keyID string, name string) (*types.APIKey, error) {
+	var found *types.APIKey
+	for index := range m.APIKeys {
+		key := &m.APIKeys[index]
+		if key.UserID != strings.TrimSpace(userID) || key.RevokedAt != nil {
+			continue
+		}
+		if key.ID == strings.TrimSpace(keyID) {
+			found = key
+		} else if strings.EqualFold(key.Name, name) {
+			return nil, types.ErrCredentialLabelConflict
+		}
+	}
+	if found == nil {
+		return nil, nil
+	}
+	original := found.Name
+	if found.OriginalName != nil {
+		original = *found.OriginalName
+	}
+	found.Name, found.OriginalName = name, nil
+	if original != name {
+		found.OriginalName = &original
+	}
+	renamed := *found
+	return &renamed, nil
 }
 
 func (m *MemoryRepository) GetAPIKeySetup(_ context.Context, userID string, keyID string, setupBaseURL string) (*types.APIKey, string, error) {

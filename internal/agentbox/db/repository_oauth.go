@@ -9,11 +9,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const oauthGrantColumns = `g.id, g.user_id, g.client_id, g.client_name, g.resource, g.scopes, g.created_at, g.expires_at, g.last_used_at`
+const oauthGrantColumns = `g.id, g.user_id, g.client_id, g.client_name, g.label, g.resource, g.scopes, g.created_at, g.expires_at, g.last_used_at`
 
 func scanOAuthGrant(row threadScanner, extra ...any) (types.OAuthGrant, error) {
 	var grant types.OAuthGrant
-	targets := append([]any{&grant.ID, &grant.UserID, &grant.ClientID, &grant.ClientName, &grant.Resource, &grant.Scopes, &grant.CreatedAt, &grant.ExpiresAt, &grant.LastUsedAt}, extra...)
+	targets := append([]any{&grant.ID, &grant.UserID, &grant.ClientID, &grant.ClientName, &grant.Label, &grant.Resource, &grant.Scopes, &grant.CreatedAt, &grant.ExpiresAt, &grant.LastUsedAt}, extra...)
 	err := row.Scan(targets...)
 	return grant, err
 }
@@ -300,6 +300,33 @@ order by g.created_at desc
 		grants = append(grants, grant)
 	}
 	return grants, rows.Err()
+}
+
+// MarkOAuthGrantUsed records a use, unless one since before is already recorded.
+func (r *Repository) MarkOAuthGrantUsed(ctx context.Context, grantID string, now time.Time, before time.Time) error {
+	_, err := r.pool.Exec(ctx, `
+update oauth_grants
+set last_used_at = $2
+where id = $1 and revoked_at is null and (last_used_at is null or last_used_at <= $3)
+`, grantID, now, before)
+	return err
+}
+
+// RenameOAuthGrant changes only what the user calls an active grant. It returns
+// nil if the user has no such grant.
+func (r *Repository) RenameOAuthGrant(ctx context.Context, userID string, grantID string, name string, now time.Time) (*types.OAuthGrant, error) {
+	grant, err := scanOAuthGrant(r.pool.QueryRow(ctx, `
+update oauth_grants g
+set label = nullif($3, g.client_name)
+where g.id = $1 and g.user_id = $2 and g.revoked_at is null and g.expires_at > $4
+returning `+oauthGrantColumns, grantID, userID, name, now))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &grant, nil
 }
 
 func (r *Repository) RevokeOAuthGrant(ctx context.Context, userID string, grantID string) (bool, error) {

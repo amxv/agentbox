@@ -17,7 +17,7 @@ Browse Thread actions also manage team shares and the revocable read-only public
 
 ## 1. Create a dedicated installation credential
 
-Sign in to the AgentBox dashboard as the user who will run Raycast. Use **Onboarding** for the convenient first installation, or open **Credentials** and create a distinctly labeled Raycast installation. Copy the one-time setup material.
+Sign in to the AgentBox dashboard as the user who will run Raycast. Open **Connections**, choose **API key**, then **Raycast**, and give this Mac a name of its own. Copy the one-time setup material.
 
 Every Raycast installation needs its own credential. Do not reuse a ChatGPT, Claude, CLI, or another Raycast installation's key.
 
@@ -65,7 +65,7 @@ The dashboard origin is intentional: the extension calls the normal `/api/*` pro
 
 ## Rotation and recovery
 
-Open **Credentials**, locate the exact installation by label and stable credential ID, and choose **Rotate**. Copy the replacement key into that installation's `apiKey` preference. The previous secret stops working immediately; browser, ChatGPT, Claude, CLI, and other Raycast installations are unaffected. **Revoke** disables only the selected installation and preserves its metadata in the audit history. The non-secret developer-mode setup bundle can be reopened after refresh without redisplaying the API key.
+Open **Connections**, open the installation in the list, and choose **Replace key**. Copy the replacement key into that installation's `apiKey` preference. The previous secret stops working immediately; browser, ChatGPT, Claude, CLI, and other Raycast installations are unaffected. **Disconnect** ends only that installation, which stays under **Disconnected keys**. **Setup steps** shows the steps again, without the key.
 
 Disabling the owning user invalidates this installation together with every other credential owned by that user while preserving thread history and attribution.
 

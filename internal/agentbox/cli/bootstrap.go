@@ -59,11 +59,10 @@ func (r *Runner) runConnect(args []string, profileName string) error {
 		return err
 	}
 	steps := []string{
-		"Open ChatGPT.",
-		"Go to Apps -> Advanced settings.",
-		"Turn on developer mode.",
-		"Choose Create app.",
-		"Paste the MCP URL and select OAuth. Leave the client ID and secret empty.",
+		"In ChatGPT on the web, open Plugins (https://chatgpt.com/plugins).",
+		"Select the plus button, then Add custom MCP server.",
+		"Name it Agentbox, paste the MCP URL, and select OAuth. Leave any client ID and secret empty.",
+		"Accept the risk warning and select Create as a plugin.",
 		"Sign in to Agentbox when ChatGPT opens it, then click Approve.",
 	}
 	if *jsonOut {
@@ -552,18 +551,6 @@ Revoke one credential by stable ID while retaining its audit row.`,
 		return
 	}
 	r.printCommandHelp("keys")
-}
-
-func printChatGPTSteps(output io.Writer) {
-	steps := []string{
-		"Open ChatGPT.",
-		"Go to Apps -> Advanced settings.",
-		"Turn on developer mode.",
-		"Choose Create app.",
-		"Select no auth.",
-		"Paste the MCP URL.",
-	}
-	printNumberedSteps(output, "ChatGPT setup:", steps)
 }
 
 func printNumberedSteps(output io.Writer, title string, steps []string) {

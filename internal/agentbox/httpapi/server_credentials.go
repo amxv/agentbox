@@ -190,6 +190,28 @@ func (s *Server) revokeKey(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"revoked": credentialID})
 }
 
+type renameInput struct {
+	Name string `json:"name"`
+}
+
+func (s *Server) renameKey(w http.ResponseWriter, r *http.Request) {
+	authContext, ok := s.requireKeyManager(w, r)
+	if !ok {
+		return
+	}
+	var input renameInput
+	if err := parseJSONStrict(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	renamed, err := s.service.RenameAPIKeyByID(r.Context(), *authContext, r.PathValue("credential_id"), input.Name)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"credential": apiKeyResponse(renamed)})
+}
+
 func (s *Server) rotateKey(w http.ResponseWriter, r *http.Request) {
 	authContext, ok := s.requireKeyManager(w, r)
 	if !ok {

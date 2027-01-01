@@ -84,7 +84,7 @@ func (r *Runner) runLogin(args []string, globalProfileName string) error {
 	}
 	defer stop()
 
-	loginURL, err := buildLoginURL(resolvedBaseURL, state, callback.RedirectURI)
+	loginURL, err := buildLoginURL(resolvedBaseURL, state, callback.RedirectURI, name)
 	if err != nil {
 		return err
 	}
@@ -150,6 +150,7 @@ func (r *Runner) runLogin(args []string, globalProfileName string) error {
 	}
 	fmt.Fprintf(r.Stdout, "User: %s\n", userLabel)
 	fmt.Fprintf(r.Stdout, "API key: %s %s\n", exchanged.APIKey.Name, exchanged.APIKey.Masked)
+	fmt.Fprintln(r.Stdout, "Next: run agentbox list to see your threads.")
 	return nil
 }
 
@@ -180,7 +181,11 @@ func startLoginCallbackServer() (*loginCallbackServer, func(), error) {
 		default:
 		}
 		w.Header().Set("content-type", "text/html; charset=utf-8")
-		fmt.Fprint(w, "<!doctype html><title>Agentbox CLI login</title><p>You can return to the terminal.</p>")
+		message := "The Agentbox CLI is connected. You can close this tab."
+		if result.Error != "" {
+			message = "The Agentbox CLI was not connected. You can close this tab."
+		}
+		fmt.Fprintf(w, `<!doctype html><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light dark"><title>Agentbox CLI</title><body style="display:grid;place-items:center;min-height:90vh;margin:0;padding:0 24px;font:17px system-ui,sans-serif"><p>%s</p>`, message)
 	})
 	callback.server = &http.Server{Handler: mux}
 	go func() {
@@ -204,11 +209,12 @@ func (c *loginCallbackServer) Wait(timeout time.Duration) (cliCallbackResult, er
 		}
 		return result, nil
 	case <-timer.C:
-		return cliCallbackResult{}, errors.New("Timed out waiting for browser login.")
+		return cliCallbackResult{}, errors.New("Timed out waiting for browser login. Run the command again, then click Approve in the browser.")
 	}
 }
 
-func buildLoginURL(baseURL string, state string, redirectURI string) (string, error) {
+// keyName only tells the person in the browser which computer is asking.
+func buildLoginURL(baseURL string, state string, redirectURI string, keyName string) (string, error) {
 	base, err := url.Parse(strings.TrimRight(baseURL, "/") + "/")
 	if err != nil {
 		return "", err
@@ -218,6 +224,7 @@ func buildLoginURL(baseURL string, state string, redirectURI string) (string, er
 	query := resolved.Query()
 	query.Set("state", state)
 	query.Set("redirect_uri", redirectURI)
+	query.Set("key_name", keyName)
 	resolved.RawQuery = query.Encode()
 	return resolved.String(), nil
 }

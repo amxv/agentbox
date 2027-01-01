@@ -284,7 +284,7 @@ func scanAPIKey(row threadScanner) (types.APIKey, error) {
 	var lastUsedAt *time.Time
 	var revokedAt *time.Time
 	key := types.APIKey{}
-	err := row.Scan(&key.ID, &key.UserID, &key.Name, &key.Purpose, &key.TokenPrefix, &key.TokenHash, &key.Scopes, &createdAt, &updatedAt, &lastUsedAt, &revokedAt)
+	err := row.Scan(&key.ID, &key.UserID, &key.Name, &key.OriginalName, &key.Purpose, &key.TokenPrefix, &key.TokenHash, &key.Scopes, &createdAt, &updatedAt, &lastUsedAt, &revokedAt)
 	key.KeyMasked = maskSecret(key.TokenPrefix)
 	key.CreatedAt = isoMillis(createdAt)
 	key.UpdatedAt = isoMillis(updatedAt)
@@ -310,6 +310,7 @@ func scanAPIKeyWithSetup(row threadScanner) (types.APIKey, string, error) {
 		&key.ID,
 		&key.UserID,
 		&key.Name,
+		&key.OriginalName,
 		&key.Purpose,
 		&key.TokenPrefix,
 		&key.TokenHash,
@@ -342,6 +343,7 @@ func scanAPIKeyAndUser(row threadScanner) (types.APIKey, types.User, error) {
 		&key.ID,
 		&key.UserID,
 		&key.Name,
+		&key.OriginalName,
 		&key.Purpose,
 		&key.TokenPrefix,
 		&key.TokenHash,

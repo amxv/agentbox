@@ -130,9 +130,9 @@ The dashboard project needs `AGENTBOX_BACKEND_URL` so same-origin `/api/*` reque
 
 ## 9. Add named identities
 
-The dashboard's resumable **Onboarding** and **Credentials** pages are the primary setup path for dedicated ChatGPT, Claude, local-machine, and Raycast credentials. Credentials are created only when the user selects a connector and each secret is shown once.
+The dashboard's **Connections** page (`/connections`) is the primary way to connect assistants, computers, Raycast, and scripts, and to rename or disconnect them. Assistants (with the MCP URL) and the CLI sign in through the browser, where you approve them. Raycast and scripts get a key of their own, which is shown once.
 
-The CLI remains useful for browser-assisted machine login and additional custom credentials:
+Run `agentbox login` on every computer. The CLI can also make more keys:
 
 ```bash
 agentbox login --base-url https://youragentbox.vercel.app --profile-name prod
@@ -152,13 +152,13 @@ agentbox connect chatgpt
 
 In ChatGPT:
 
-1. Open Apps.
-2. Open Advanced settings.
-3. Turn on developer mode.
-4. Create an app.
-5. Select no auth.
-6. Paste the user-owned MCP URL printed by the CLI.
-7. After deploying connector schema changes, refresh/recreate the connector and run **Scan Tools** when available.
+1. Open [Plugins](https://chatgpt.com/plugins).
+2. Select the plus button, then **Add custom MCP server**.
+3. Name it Agentbox and paste the MCP URL. The CLI prints it, and the dashboard shows it on **Connections**.
+4. Choose OAuth, and leave any client ID and secret empty.
+5. Accept the risk warning and select **Create as a plugin**.
+6. Sign in to Agentbox when it opens, then click **Approve**.
+7. After deploying changes to the MCP tools, refresh the plugin.
 
 Current MCP tools:
 
@@ -192,7 +192,7 @@ curl -fsS -X POST \
 
 ## 11. Connect Raycast on macOS
 
-From the signed-in AgentBox dashboard, open **Onboarding** or **Credentials**, connect Raycast, and copy the one-time `baseUrl` plus dedicated `apiKey` for this installation. Then load the checked-in extension:
+From the signed-in AgentBox dashboard, open **Connections**, choose **API key**, then **Raycast**, and copy the one-time `baseUrl` plus dedicated `apiKey` for this installation. Then load the checked-in extension:
 
 ```bash
 git clone https://github.com/amxv/agentbox.git

@@ -33,8 +33,8 @@ const commands = [
 const installSteps = [
   {
     title: "Create an installation credential",
-    body: "Open Connect agents or Credentials and create a dedicated Raycast installation for this Mac.",
-    code: "Agentbox dashboard\n→ Connect agents or Credentials\n→ Create Raycast installation\n→ Copy baseUrl + apiKey once"
+    body: "Open Connections, choose API key, then Raycast, and create a key for this Mac.",
+    code: "Agentbox dashboard\n→ Connections\n→ API key → Raycast\n→ Copy baseUrl + apiKey once"
   },
   {
     title: "Load the extension locally",

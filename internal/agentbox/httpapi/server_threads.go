@@ -459,18 +459,19 @@ func (s *Server) mcpHandler() http.Handler {
 			// a serverless database awake. The signature alone is enough for the
 			// handshake, which shows nothing private; the database decides
 			// everything else, so a revoked grant loses all data at once.
+			handshake := mcpserver.IsHandshake(r)
 			switch s.oauth.CheckAccessToken(secret) {
 			case oauth.AccessTokenExpired:
 				logMCPRefusal(r, secret)
 				s.mcpUnauthorized(w, true)
 				return
 			case oauth.AccessTokenSigned:
-				if mcpserver.IsHandshake(r) {
+				if handshake {
 					serveMCP(w, r, s.mcpHandshake)
 					return
 				}
 			}
-			authContext, err = s.service.AuthenticateOAuthAccessToken(r.Context(), secret, s.oauth.Resource())
+			authContext, err = s.service.AuthenticateOAuthAccessToken(r.Context(), secret, s.oauth.Resource(), !handshake)
 		} else {
 			authContext, err = s.service.AuthenticateAPIKey(r.Context(), secret)
 		}

@@ -21,7 +21,7 @@
 {{if eq .Page "consent"}}
       <p class="eyebrow">Connection request</p>
       <h1>Allow {{.Request.ClientName}} to use your {{.ServiceName}}?</h1>
-      <p class="lede">{{.Request.ClientName}} will be able to read and post to your threads through {{.ServiceName}}'s MCP tools, as you. Access renews while it is in use, and you can revoke it at any time from your API keys page.</p>
+      <p class="lede">{{.Request.ClientName}} will be able to read and post to your threads through {{.ServiceName}}'s MCP tools, as you. Access renews while it is in use, and you can disconnect it at any time on your Connections page.</p>
       <dl class="facts">
         <div><dt>Application</dt><dd>{{.Request.ClientName}}<span class="mono">{{.Request.ClientID}}</span></dd></div>
         <div><dt>Server</dt><dd>{{.ServiceName}} MCP<span class="mono">{{.Resource}}</span></dd></div>

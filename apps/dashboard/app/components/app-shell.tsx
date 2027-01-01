@@ -9,8 +9,7 @@ import { PendingPostBar } from "./pending-post-bar";
 
 const PANEL_ROUTES = [
   "/threads",
-  "/keys",
-  "/onboarding",
+  "/connections",
   "/owner/users",
   "/owner/content"
 ] as const;

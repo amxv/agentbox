@@ -993,7 +993,7 @@ func TestCLIConnectChatGPTPrintsMCPInstructions(t *testing.T) {
 	if !strings.Contains(output, "MCP URL: "+server.URL+"/api/mcp\n") || strings.Contains(output, "key=") || strings.Contains(output, "API key") {
 		t.Fatalf("connect output missing mcp url: %s", output)
 	}
-	if !strings.Contains(output, "Apps -> Advanced settings") || !strings.Contains(output, "select OAuth") {
+	if !strings.Contains(output, "Add custom MCP server") || !strings.Contains(output, "select OAuth") {
 		t.Fatalf("connect output missing ChatGPT instructions: %s", output)
 	}
 }
@@ -1238,6 +1238,9 @@ func TestCLILoginSavesUserProfile(t *testing.T) {
 		if req.URL.Path == "/login/cli" {
 			state := req.URL.Query().Get("state")
 			redirectURI := req.URL.Query().Get("redirect_uri")
+			if name := req.URL.Query().Get("key_name"); name != "cli-test" {
+				t.Errorf("the browser was asked to approve %q", name)
+			}
 			result, err := svc.AuthorizeCLILogin(req.Context(), types.AuthContext{
 				UserID:      user.ID,
 				SubjectType: types.AuthSubjectUserSession,

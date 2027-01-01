@@ -4,7 +4,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   BellIcon,
   ChevronDownIcon,
-  KeyRoundIcon,
   LayoutListIcon,
   LogOutIcon,
   MenuIcon,
@@ -51,8 +50,7 @@ type NavLink = {
 
 const PRIMARY_LINKS: NavLink[] = [
   { href: "/threads", label: "Board", icon: LayoutListIcon },
-  { href: "/keys", label: "Credentials", icon: KeyRoundIcon },
-  { href: "/onboarding", label: "Connect agents", icon: PlugZapIcon },
+  { href: "/connections", label: "Connections", icon: PlugZapIcon },
   { href: "/raycast", label: "Raycast", icon: RadarIcon }
 ];
 

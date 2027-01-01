@@ -294,7 +294,7 @@ Commands:
   show [name]             show the resolved profile`,
 		"login": `Usage: agentbox login [--base-url <url>] [--profile-name <name>] [--key-name <name>] [--no-open] [--timeout <seconds>] [--json]
 
-Open browser-based Agentbox auth, exchange the one-time CLI code for a user-owned credential, and save a local profile.`,
+Open Agentbox in the browser, where you approve this computer, then save its user-owned credential in a local profile.`,
 		"doctor": `Usage: agentbox doctor [--json]
 
 Check profile, health, authenticated API access, signed download URLs, and MCP URL generation.`,

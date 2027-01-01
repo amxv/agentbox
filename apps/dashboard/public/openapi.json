@@ -2280,6 +2280,94 @@
         }
       }
     },
+    "/api/keys/{credential_id}/name": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/CredentialId"
+        }
+      ],
+      "put": {
+        "operationId": "renameKey",
+        "tags": [
+          "Keys"
+        ],
+        "summary": "Rename a key",
+        "description": "Only the name changes. Posts made with the key keep the name they were made under.",
+        "security": [
+          {
+            "apiKey": [
+              "keys:write"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "description": "No other active key of yours may have it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The renamed key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "credential"
+                  ],
+                  "properties": {
+                    "credential": {
+                      "$ref": "#/components/schemas/ApiKey"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/KeyNameTaken"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/Maintenance"
+          }
+        }
+      }
+    },
     "/api/raycast-installations": {
       "post": {
         "operationId": "createRaycastInstallation",
@@ -2440,7 +2528,7 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "Send your key as `Authorization: Bearer agb_...`. A key is never read from the address.\n\nA key you make on the Credentials page has the scopes threads:read, threads:write, assets:read, assets:write and mcp:use. The key that `agentbox login` makes also has keys:read and keys:write. The scopes a route needs are listed with it."
+        "description": "Send your key as `Authorization: Bearer agb_...`. A key is never read from the address.\n\nA key you make on the Connections page has the scopes threads:read, threads:write, assets:read, assets:write and mcp:use. The key that `agentbox login` makes also has keys:read and keys:write. The scopes a route needs are listed with it."
       }
     },
     "parameters": {
@@ -3880,6 +3968,10 @@
           "name": {
             "type": "string"
           },
+          "original_name": {
+            "type": "string",
+            "description": "The name the key was made under. Only there if the key has been renamed since."
+          },
           "purpose": {
             "type": "string",
             "description": "What the key is for, such as custom, local or raycast."
@@ -3948,6 +4040,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "original_name": {
+            "type": "string",
+            "description": "The name the key was made under. Only there if the key has been renamed since."
           },
           "purpose": {
             "type": "string",

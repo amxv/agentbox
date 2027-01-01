@@ -258,6 +258,33 @@ func (m *MemoryRepository) ListOAuthGrants(_ context.Context, userID string, now
 	return grants, nil
 }
 
+func (m *MemoryRepository) MarkOAuthGrantUsed(_ context.Context, grantID string, now time.Time, before time.Time) error {
+	state := m.oauth()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
+	grant, ok := state.grants[grantID]
+	if ok && grant.RevokedAt == nil && (grant.Grant.LastUsedAt == nil || !grant.Grant.LastUsedAt.After(before)) {
+		grant.Grant.LastUsedAt = &now
+	}
+	return nil
+}
+
+func (m *MemoryRepository) RenameOAuthGrant(_ context.Context, userID string, grantID string, name string, now time.Time) (*types.OAuthGrant, error) {
+	state := m.oauth()
+	state.mutex.Lock()
+	defer state.mutex.Unlock()
+	grant, ok := state.grants[grantID]
+	if !ok || grant.Grant.UserID != userID || grant.RevokedAt != nil || !grant.Grant.ExpiresAt.After(now) {
+		return nil, nil
+	}
+	grant.Grant.Label = nil
+	if name != grant.Grant.ClientName {
+		grant.Grant.Label = &name
+	}
+	renamed := grant.Grant
+	return &renamed, nil
+}
+
 func (m *MemoryRepository) RevokeOAuthGrant(_ context.Context, userID string, grantID string) (bool, error) {
 	state := m.oauth()
 	state.mutex.Lock()

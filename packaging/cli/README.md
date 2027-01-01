@@ -29,6 +29,15 @@ On Windows, the installer keeps only the native Windows payload for the current 
 
 ## First Use
 
+Sign in. Your browser opens Agentbox, and you click **Approve**:
+
+```bash
+agentbox login --base-url https://your-agentbox.example.com
+agentbox list
+```
+
+On a computer without a browser, use an API key from the dashboard's **Connections** page, as below.
+
 ### PowerShell (Windows)
 
 ```powershell
@@ -73,7 +82,7 @@ agentbox profiles add prod \
 agentbox doctor
 ```
 
-If no profile or environment variables are configured, the CLI tells you to run `agentbox profiles add ...`.
+If no profile or environment variables are configured, the CLI tells you to run `agentbox profiles add ...`. `agentbox login` is the quicker way where a browser can open.
 
 ## Common Commands
 

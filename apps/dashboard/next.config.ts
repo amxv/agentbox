@@ -3,11 +3,18 @@ import type { NextConfig } from "next";
 const backendUrl = process.env.AGENTBOX_BACKEND_URL ?? process.env.AGENTBOX_GO_BACKEND_URL;
 
 const nextConfig: NextConfig = {
+  async headers() {
+    // One click here lets a computer in, so no other site may put the page in a frame under the pointer.
+    return [{ source: "/login/cli", headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" }, { key: "X-Frame-Options", value: "DENY" }] }];
+  },
   async redirects() {
     return [
       // `public/sw.js` receives what Android users share. This answers when it isn't
       // running yet, and the board says so. A redirect never reads what was sent.
-      { source: "/share-target", destination: "/threads?share=failed", statusCode: 303 }
+      { source: "/share-target", destination: "/threads?share=failed", statusCode: 303 },
+      // Two pages that became one. Signing up, bookmarks and older guides still lead to them.
+      { source: "/onboarding", destination: "/connections", permanent: true },
+      { source: "/keys", destination: "/connections", permanent: true }
     ];
   },
   async rewrites() {

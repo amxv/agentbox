@@ -17,7 +17,7 @@ func (r *Repository) CreateAPIKey(ctx context.Context, userID string, name strin
 	created, err := scanAPIKey(r.pool.QueryRow(ctx, `
 insert into api_keys (id, user_id, name, purpose, token_prefix, token_hash, scopes)
 values ($1, $2, $3, $4, $5, $6, $7)
-returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 `, id, userID, name, purpose, tokenPrefix, tokenHash, scopes))
 	if err != nil {
 		var postgresError *pgconn.PgError
@@ -34,7 +34,7 @@ func (r *Repository) CreateRaycastAPIKey(ctx context.Context, userID string, nam
 	created, err := scanAPIKey(r.pool.QueryRow(ctx, `
 insert into api_keys (id, user_id, name, purpose, token_prefix, token_hash, scopes, setup_base_url)
 values ($1, $2, $3, 'raycast', $4, $5, $6, $7)
-returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 `, id, strings.TrimSpace(userID), strings.TrimSpace(name), tokenPrefix, tokenHash, scopes, strings.TrimRight(strings.TrimSpace(setupBaseURL), "/")))
 	if err != nil {
 		var postgresError *pgconn.PgError
@@ -102,22 +102,21 @@ where user_id = $1
 	if rotate {
 		created, err = scanAPIKey(tx.QueryRow(ctx, `
 update api_keys
-set name = $3,
-    purpose = $4,
-    token_prefix = $5,
-    token_hash = $6,
-    scopes = $7,
-    setup_base_url = case when $4 = 'raycast' then nullif($8, '') else setup_base_url end,
+set purpose = $3,
+    token_prefix = $4,
+    token_hash = $5,
+    scopes = $6,
+    setup_base_url = case when $3 = 'raycast' then nullif($7, '') else setup_base_url end,
     updated_at = now(),
     last_used_at = null
 where id = $1 and user_id = $2 and revoked_at is null
-returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
-`, *linkedCredentialID, userID, name, purpose, tokenPrefix, tokenHash, scopes, normalizedSetupBaseURL))
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+`, *linkedCredentialID, userID, purpose, tokenPrefix, tokenHash, scopes, normalizedSetupBaseURL))
 	} else {
 		created, err = scanAPIKey(tx.QueryRow(ctx, `
 insert into api_keys (id, user_id, name, purpose, token_prefix, token_hash, scopes, setup_base_url)
 values ($1, $2, $3, $4, $5, $6, $7, case when $4 = 'raycast' then nullif($8, '') else null end)
-returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 `, "key_"+uuid.NewString(), userID, name, purpose, tokenPrefix, tokenHash, scopes, normalizedSetupBaseURL))
 	}
 	if err != nil {
@@ -245,7 +244,7 @@ set dismissed_at = now(),
 
 func (r *Repository) ListAPIKeys(ctx context.Context, userID string) ([]types.APIKey, error) {
 	rows, err := r.pool.Query(ctx, `
-select id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+select id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 from api_keys
 where user_id = $1 and revoked_at is null
 order by name asc
@@ -269,7 +268,7 @@ order by name asc
 func (r *Repository) ListAPIKeysPage(ctx context.Context, userID string, pageRequest types.PageRequest) (types.APIKeyPage, error) {
 	pageRequest = types.NormalizePageRequest(pageRequest)
 	rows, err := r.pool.Query(ctx, `
-select id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+select id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 from api_keys
 where user_id = $1
 order by created_at desc, id desc
@@ -302,7 +301,7 @@ func (r *Repository) ListAllAPIKeys(ctx context.Context) ([]types.APIKey, error)
 func (r *Repository) ListAllAPIKeysPage(ctx context.Context, pageRequest types.PageRequest) (types.APIKeyPage, error) {
 	pageRequest = types.NormalizePageRequest(pageRequest)
 	rows, err := r.pool.Query(ctx, `
-select id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+select id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 from api_keys
 order by created_at desc, id desc
 limit $1 offset $2
@@ -358,7 +357,7 @@ func (r *Repository) RotateAPIKeyForUserByID(ctx context.Context, userID string,
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	key, persistedBaseURL, err := scanAPIKeyWithSetup(tx.QueryRow(ctx, `
-select id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at,
+select id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at,
        coalesce(setup_base_url, '')
 from api_keys
 where user_id = $1 and id = $2 and revoked_at is null
@@ -385,7 +384,7 @@ set token_hash = $3,
     updated_at = now(),
     last_used_at = null
 where user_id = $1 and id = $2 and revoked_at is null
-returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
 `, strings.TrimSpace(userID), strings.TrimSpace(keyID), tokenHash, tokenPrefix, resolvedBaseURL))
 	if err != nil {
 		return nil, "", err
@@ -394,6 +393,29 @@ returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_
 		return nil, "", err
 	}
 	return &rotated, resolvedBaseURL, nil
+}
+
+// RenameAPIKeyForUserByID changes only the name of an active key. It returns nil
+// if the user has no such key.
+func (r *Repository) RenameAPIKeyForUserByID(ctx context.Context, userID string, keyID string, name string) (*types.APIKey, error) {
+	renamed, err := scanAPIKey(r.pool.QueryRow(ctx, `
+update api_keys
+set name = $3,
+    original_name = nullif(coalesce(original_name, name), $3)
+where user_id = $1 and id = $2 and revoked_at is null
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at
+`, strings.TrimSpace(userID), strings.TrimSpace(keyID), name))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	var postgresError *pgconn.PgError
+	if errors.As(err, &postgresError) && postgresError.Code == "23505" {
+		return nil, types.ErrCredentialLabelConflict
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &renamed, nil
 }
 
 func (r *Repository) GetAPIKeySetup(ctx context.Context, userID string, keyID string, setupBaseURL string) (*types.APIKey, string, error) {
@@ -408,7 +430,7 @@ set setup_base_url = case
       else updated_at
     end
 where user_id = $1 and id = $2
-returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at,
+returning id, user_id, name, original_name, purpose, token_prefix, token_hash, scopes, created_at, updated_at, last_used_at, revoked_at,
           coalesce(setup_base_url, '')
 `, strings.TrimSpace(userID), strings.TrimSpace(keyID), strings.TrimRight(strings.TrimSpace(setupBaseURL), "/")))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -423,7 +445,7 @@ returning id, user_id, name, purpose, token_prefix, token_hash, scopes, created_
 func (r *Repository) FindAPIKeyBySecret(ctx context.Context, key string) (*types.APIKey, *types.User, error) {
 	found, user, err := scanAPIKeyAndUser(r.pool.QueryRow(ctx, `
 select
-  k.id, k.user_id, k.name, k.purpose, k.token_prefix, k.token_hash, k.scopes,
+  k.id, k.user_id, k.name, k.original_name, k.purpose, k.token_prefix, k.token_hash, k.scopes,
   k.created_at, k.updated_at, k.last_used_at, k.revoked_at,
   u.id, u.email, u.display_name, u.password_hash, u.is_owner,
   u.created_at, u.updated_at, u.disabled_at

@@ -26,10 +26,12 @@ type OAuthClient struct {
 // OAuthGrant is one user's approval of one MCP client. It lives until it is
 // revoked or goes unused for the refresh lifetime.
 type OAuthGrant struct {
-	ID         string     `json:"id"`
-	UserID     string     `json:"user_id"`
-	ClientID   string     `json:"client_id"`
-	ClientName string     `json:"client_name"`
+	ID         string `json:"id"`
+	UserID     string `json:"user_id"`
+	ClientID   string `json:"client_id"`
+	ClientName string `json:"client_name"`
+	// Label is what the user calls this connection. Nil means ClientName.
+	Label      *string    `json:"label,omitempty"`
 	Resource   string     `json:"resource"`
 	Scopes     []string   `json:"scopes"`
 	CreatedAt  time.Time  `json:"created_at"`

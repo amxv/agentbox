@@ -51,6 +51,25 @@ func (s *Server) oauthGrants(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"grants": grants, "mcp_url": mcpURL})
 }
 
+// renameOAuthGrant changes what the signed-in user calls a connected assistant.
+func (s *Server) renameOAuthGrant(w http.ResponseWriter, r *http.Request) {
+	authContext, ok := s.requireAuth(w, r)
+	if !ok {
+		return
+	}
+	var input renameInput
+	if err := parseJSONStrict(w, r, &input); err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	grant, err := s.service.RenameOAuthGrant(r.Context(), *authContext, r.PathValue("grant_id"), input.Name)
+	if err != nil {
+		writeServiceError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"grant": grant})
+}
+
 // oauthGrant revokes one connected assistant: DELETE /api/oauth/grants/{id}.
 func (s *Server) oauthGrant(w http.ResponseWriter, r *http.Request) {
 	if !method(w, r, http.MethodDelete) {

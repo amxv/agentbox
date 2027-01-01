@@ -27,6 +27,8 @@ type Repository interface {
 	oauth.Store
 	FindOAuthAccessToken(ctx context.Context, tokenHash string, now time.Time) (*types.OAuthGrant, *types.User, error)
 	ListOAuthGrants(ctx context.Context, userID string, now time.Time) ([]types.OAuthGrant, error)
+	MarkOAuthGrantUsed(ctx context.Context, grantID string, now time.Time, before time.Time) error
+	RenameOAuthGrant(ctx context.Context, userID string, grantID string, name string, now time.Time) (*types.OAuthGrant, error)
 	RevokeOAuthGrant(ctx context.Context, userID string, grantID string) (bool, error)
 	ResolveThreadAccess(ctx context.Context, userID string, threadID string) (*types.ThreadAccess, error)
 	GetThreadVisibility(ctx context.Context, userID string, threadID string) (*types.ThreadVisibility, error)
@@ -94,6 +96,7 @@ type Repository interface {
 	ListAllAPIKeysPage(ctx context.Context, page types.PageRequest) (types.APIKeyPage, error)
 	RevokeAPIKeyForUserByID(ctx context.Context, userID string, keyID string) (bool, error)
 	RevokeAPIKeyByID(ctx context.Context, keyID string) (bool, error)
+	RenameAPIKeyForUserByID(ctx context.Context, userID string, keyID string, name string) (*types.APIKey, error)
 	RotateAPIKeyForUserByID(ctx context.Context, userID string, keyID string, tokenHash string, tokenPrefix string, setupBaseURL string) (*types.APIKey, string, error)
 	GetAPIKeySetup(ctx context.Context, userID string, keyID string, setupBaseURL string) (*types.APIKey, string, error)
 	FindAPIKeyBySecret(ctx context.Context, key string) (*types.APIKey, *types.User, error)
@@ -539,8 +542,8 @@ func oauthConnectorInstructions(connector string) []string {
 		}
 	}
 	return []string{
-		"In ChatGPT, open Settings, then Apps & Connectors, and create a custom connector (developer mode may be required).",
-		"Paste the MCP URL below and choose OAuth authentication. Leave any client ID and secret fields empty.",
+		"In ChatGPT on the web, open Plugins, select the plus button, then Add custom MCP server.",
+		"Paste the MCP URL below and choose OAuth. Leave any client ID and secret empty, then select Create as a plugin.",
 		"ChatGPT opens Agentbox: sign in if asked, check the request, and click Approve.",
 		"Ask ChatGPT to list your Agentbox threads as a connection test. After schema changes, refresh the connector.",
 	}

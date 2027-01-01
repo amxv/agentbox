@@ -581,17 +581,19 @@ type SearchThreadParams struct {
 }
 
 type APIKey struct {
-	ID          string   `json:"id,omitempty"`
-	UserID      string   `json:"user_id"`
-	Name        string   `json:"name"`
-	Purpose     string   `json:"purpose"`
-	Key         string   `json:"-"`
-	KeyMasked   string   `json:"key_masked"`
-	TokenPrefix string   `json:"token_prefix,omitempty"`
-	TokenHash   string   `json:"-"`
-	Scopes      []string `json:"scopes,omitempty"`
-	CreatedAt   string   `json:"created_at"`
-	UpdatedAt   string   `json:"updated_at"`
-	LastUsedAt  *string  `json:"last_used_at,omitempty"`
-	RevokedAt   *string  `json:"revoked_at,omitempty"`
+	ID     string `json:"id,omitempty"`
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	// OriginalName is the name the key was made under, once it has another one.
+	OriginalName *string  `json:"original_name,omitempty"`
+	Purpose      string   `json:"purpose"`
+	Key          string   `json:"-"`
+	KeyMasked    string   `json:"key_masked"`
+	TokenPrefix  string   `json:"token_prefix,omitempty"`
+	TokenHash    string   `json:"-"`
+	Scopes       []string `json:"scopes,omitempty"`
+	CreatedAt    string   `json:"created_at"`
+	UpdatedAt    string   `json:"updated_at"`
+	LastUsedAt   *string  `json:"last_used_at,omitempty"`
+	RevokedAt    *string  `json:"revoked_at,omitempty"`
 }

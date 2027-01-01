@@ -70,7 +70,7 @@ export function SignupView() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Registration could not be completed.");
       startNewSession();
-      router.replace(data.redirect ?? "/onboarding");
+      router.replace(data.redirect ?? "/connections");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

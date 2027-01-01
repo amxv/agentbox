@@ -85,13 +85,13 @@ const chapters = [
       },
       {
         title: "Add named identities",
-        body: "Use browser-assisted login on additional machines, then create distinct keys for agents, scripts, CI, and Raycast. Names become attribution in the thread history.",
+        body: "Sign in with the CLI on each computer and approve it in the browser, then create distinct keys for agents, scripts, CI, and Raycast. Names become attribution in the thread history.",
         code: "agentbox login --base-url https://youragentbox.vercel.app --profile-name prod\nagentbox keys list\nagentbox keys create codex-local\nagentbox keys create ci-release\nagentbox raycast-key \"MacBook Air\""
       },
       {
         title: "Connect MCP hosts",
-        body: "Generate a dedicated user-owned MCP URL for ChatGPT. The same endpoint works with Claude custom connectors and other MCP-capable hosts using separate credentials.",
-        code: "agentbox connect chatgpt\n\n# ChatGPT:\n# Apps → Advanced settings → developer mode\n# Create app → no auth → paste the printed MCP URL"
+        body: "One MCP URL works for ChatGPT, Claude, Grok, Gemini, and other assistants. Each signs in through your browser, and you approve it in Agentbox.",
+        code: "agentbox connect chatgpt\n\n# ChatGPT:\n# Plugins → plus button → Add custom MCP server\n# Paste the printed MCP URL → OAuth → Create as a plugin"
       },
       {
         title: "Connect Raycast",

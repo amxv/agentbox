@@ -99,7 +99,7 @@ test("everything but the board, threads and their files is left alone", async ()
   const { server, worker, save } = newDevice();
   await save();
   server.requests.length = 0;
-  for (const path of ["/", "/login", "/keys", "/share/token", "/threads/thr_1/more", "/api/oauth/authorize", "https://elsewhere.test/threads"]) {
+  for (const path of ["/", "/login", "/connections", "/share/token", "/threads/thr_1/more", "/api/oauth/authorize", "https://elsewhere.test/threads"]) {
     assert.equal(await worker.get(path), undefined, path);
   }
   assert.equal(await worker.get("/api/threads?limit=50", { mode: "cors" }), undefined);

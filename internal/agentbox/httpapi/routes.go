@@ -59,6 +59,7 @@ func (s *Server) routes() []route {
 		{"PATCH /api/keys/{credential_id}", s.rotateKey},
 		{"DELETE /api/keys/{credential_id}", s.revokeKey},
 		{"GET /api/keys/{credential_id}/setup", s.keySetup},
+		{"PUT /api/keys/{credential_id}/name", s.renameKey},
 		{"POST /api/raycast-installations", s.createRaycastInstallation},
 
 		{"GET /api/push/config", s.pushConfig},
@@ -87,6 +88,7 @@ func (s *Server) routes() []route {
 		{"/api/onboarding/connectors/", s.onboardingConnector},
 		{"/api/oauth/grants", s.oauthGrants},
 		{"/api/oauth/grants/", s.oauthGrant},
+		{"PUT /api/oauth/grants/{grant_id}/name", s.renameOAuthGrant},
 		{oauth.BasePath, s.oauth.ServeHTTP},
 
 		{"/api/admin/owner/setup-token", s.adminOwnerSetupToken},

@@ -22,8 +22,8 @@ The extension uses the same deployment-global user/team authorization model as t
 Use the web dashboard as the primary setup path:
 
 1. Sign in as the user who will use this Raycast installation.
-2. Open **Onboarding** or **Credentials**.
-3. Open the **Raycast** connector card and create a connection.
+2. Open **Connections**, choose **API key**, then **Raycast**.
+3. Name this Mac and create the key.
 4. Copy the one-time setup material immediately. The full API key is not stored or shown again.
 
 Each Raycast installation must have its **own** credential. Do not reuse a ChatGPT, Claude, CLI, or another Raycast installation's key. Do not send the generated key to another person or commit it to a repository.
@@ -52,7 +52,7 @@ npm run dev
 
 `npm run dev` invokes `ray develop` and imports the local extension into Raycast. Keep the development process running while testing changes.
 
-Set these Raycast extension preferences from the one-time onboarding material:
+Set these Raycast extension preferences from the one-time setup material:
 
 | Preference | Required | Value |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ For an end-to-end smoke test, use a dedicated non-production user:
 
 ## Rotation, revocation, and recovery
 
-- Reopen **Onboarding** or **Credentials**, reconnect the Raycast connector, and copy the new one-time key.
+- Open **Connections**, open this installation in the list, choose **Replace key**, and copy the new one-time key.
 - Replace `apiKey` in this installation's Raycast preferences.
 - The prior Raycast key is revoked immediately; other installations and connector keys are unaffected.
 - Disabling the user revokes effective access for every credential belonging to that user.

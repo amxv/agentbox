@@ -26,12 +26,15 @@ const (
 // defaultDCRRedirectHosts are the HTTPS callback hosts of assistants that
 // register dynamically instead of publishing a client metadata document that
 // agentbox pins. Gemini's connected apps return to Google's account-linking
-// hosts; Meta's Muse returns to agent.meta.ai.
+// hosts; Meta's Muse returns to agent.meta.ai; Grok returns to grok.com, and
+// Grok Bot to cursor.com, whose connectors it uses.
 var defaultDCRRedirectHosts = []string{
 	"oauth-redirect.googleusercontent.com",
 	"oauth-redirect-sandbox.googleusercontent.com",
 	"oauth-redirect-test.googleusercontent.com",
 	"agent.meta.ai",
+	"grok.com",
+	"www.cursor.com",
 }
 
 func (c Config) dcrRedirectAllowed(raw string) bool {
@@ -89,12 +92,19 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	registered := make([]string, 0, len(req.RedirectURIs))
+	accepted := make([]string, 0, len(req.RedirectURIs))
 	for _, raw := range req.RedirectURIs {
+		if customScheme(raw) {
+			// Grok Bot names the callback of a desktop app beside the ones it
+			// uses. Any app can claim such a scheme, so it is never registered.
+			continue
+		}
 		if base, ok := loopbackRedirectBase(raw); ok {
 			// RFC 8252: a native client may use any port at login time.
 			if !contains(registered, base) {
 				registered = append(registered, base)
 			}
+			accepted = append(accepted, raw)
 			continue
 		}
 		if !s.config.dcrRedirectAllowed(raw) {
@@ -108,6 +118,11 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		if !contains(registered, raw) {
 			registered = append(registered, raw)
 		}
+		accepted = append(accepted, raw)
+	}
+	if len(registered) == 0 {
+		registrationError(w, "invalid_redirect_uri", "At least one HTTPS or loopback redirect URI is required.")
+		return
 	}
 	method := req.TokenEndpointAuthMethod
 	if method == "" {
@@ -160,7 +175,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	response := map[string]any{
 		"client_id": client.ID, "client_id_issued_at": now.Unix(), "client_name": name,
-		"redirect_uris": req.RedirectURIs, "token_endpoint_auth_method": method,
+		"redirect_uris": accepted, "token_endpoint_auth_method": method,
 		"grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"},
 	}
 	if secret != "" {
@@ -168,6 +183,12 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		response["client_secret_expires_at"] = now.Add(DynamicClientTTL).Unix()
 	}
 	writeJSON(w, http.StatusCreated, response)
+}
+
+// customScheme reports a callback that opens an app by a scheme of its own.
+func customScheme(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme != "" && u.Scheme != "https" && u.Scheme != "http"
 }
 
 func boundedHost(host string) string {

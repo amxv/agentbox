@@ -634,7 +634,7 @@ export function BoardView() {
             </EmptyHeader>
             {!submittedQuery && activeFilter === "all" ? (
               <EmptyContent>
-                <Button variant="outline" nativeButton={false} render={<Link href="/onboarding" />}>Connect an agent</Button>
+                <Button variant="outline" nativeButton={false} render={<Link href="/connections" />}>Connect an agent</Button>
               </EmptyContent>
             ) : null}
           </Empty>

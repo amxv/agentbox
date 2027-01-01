@@ -44,7 +44,7 @@ test("only a plain open offers the newest unread post", () => {
     return opensWithoutTarget({ pathname, search });
   };
   assert.equal(opens("/threads"), true);
-  assert.equal(opens("/keys"), true);
+  assert.equal(opens("/connections"), true);
   assert.equal(opens("/threads/thr_1?message=msg_1"), false);
   assert.equal(opens("/threads/thr_1"), false);
   assert.equal(opens("/threads?share=received"), false);

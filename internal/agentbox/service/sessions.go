@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -159,14 +161,20 @@ func (s *Service) ExchangeCLILogin(ctx context.Context, code string, state strin
 	if keyName == "" {
 		keyName = defaultCLIKeyName()
 	}
-	key, err := s.CreateAPIKeyWithPurposeAndScopes(ctx, types.AuthContext{
+	actor := types.AuthContext{
 		UserID:          user.ID,
 		UserDisplayName: user.DisplayName,
 		SubjectType:     types.AuthSubjectUserSession,
 		ActorID:         loginCode.ID,
 		ActorName:       user.DisplayName,
 		IsOwner:         user.IsOwner,
-	}, keyName, "local", cliAPIKeyScopes())
+	}
+	// The name comes from the computer. Signing in there again, or on another one
+	// of the same name, gets the next free name and ends nothing that works.
+	key, err := s.CreateAPIKeyWithPurposeAndScopes(ctx, actor, keyName, "local", cliAPIKeyScopes())
+	for number := 2; errors.Is(err, types.ErrCredentialLabelConflict) && number <= 100; number++ {
+		key, err = s.CreateAPIKeyWithPurposeAndScopes(ctx, actor, fmt.Sprintf("%s-%d", keyName, number), "local", cliAPIKeyScopes())
+	}
 	if err != nil {
 		return CLILoginExchangeResult{}, err
 	}

@@ -35,6 +35,7 @@ var needsDashboard = []string{
 	"/api/onboarding/",
 	"/api/oauth/grants",
 	"/api/oauth/grants/",
+	"PUT /api/oauth/grants/{grant_id}/name",
 	"/api/owner/",
 	"/api/admin/",
 }

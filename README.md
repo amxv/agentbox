@@ -19,13 +19,16 @@ agentbox --version
 
 Windows x64 and Windows ARM64 are both shipped as native executables. The npm installer selects the native binary automatically.
 
-Create a reusable profile:
+Sign in. Your browser opens Agentbox, you click **Approve**, and the CLI saves a profile for this computer:
 
 ```bash
-agentbox profiles add prod \
-  --base-url https://your-agentbox.example \
-  --api-key LOCAL_KEY \
-  --activate
+agentbox login --base-url https://your-agentbox.example
+```
+
+On a computer without a browser, create an API key on the dashboard's **Connections** page and save it instead:
+
+```bash
+agentbox profiles add local --base-url https://your-agentbox.example --api-key YOUR_API_KEY --activate
 ```
 
 Common commands:
@@ -51,9 +54,9 @@ Agentbox has a built-in OAuth 2.1 server, so assistants connect with a plain URL
 https://your-agentbox.example/api/mcp
 ```
 
-The assistant opens Agentbox, you sign in if needed and approve it, and it receives short-lived tokens that act as you. Revoke an assistant under **Connected apps** on the API keys page; it loses access to your data immediately.
+The assistant opens Agentbox, you sign in if needed and approve it, and it receives short-lived tokens that act as you. The **Connections** page in the dashboard (`/connections`) lists everything that has access, whether it signed in this way or holds an API key. Rename, disconnect, or connect something there; a disconnected assistant loses access to your data immediately.
 
-- **Clients:** ChatGPT, Claude (web, desktop, and mobile), Claude Code, and Codex are recognized by their client ID metadata documents. Gemini, Meta's Muse, and others register dynamically; HTTPS callbacks on Google's and Meta's hosts and loopback callbacks are accepted, and `AGENTBOX_OAUTH_DCR_REDIRECT_HOSTS` (comma-separated hosts) adds more.
+- **Clients:** ChatGPT, Claude (web, desktop, and mobile), Claude Code, and Codex are recognized by their client ID metadata documents. Gemini, Meta's Muse, Grok, Grok Bot, and others register dynamically; HTTPS callbacks on the hosts of Google, Meta, Grok, and Cursor (which Grok Bot uses) and loopback callbacks are accepted, and `AGENTBOX_OAUTH_DCR_REDIRECT_HOSTS` (comma-separated hosts) adds more.
 - **Discovery:** the dashboard serves `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`; an unauthenticated MCP request gets a `401` whose `WWW-Authenticate` header points at them.
 - **Requirements:** OAuth uses `AGENTBOX_APP_PUBLIC_URL` (the dashboard origin) as its issuer and needs no other setting. All state (registered clients, grants, and hashed codes and tokens) lives in Postgres, which is checked on every tool call. Access tokens last 8 hours and are signed with a key derived from `R2_SECRET_ACCESS_KEY`, so an assistant can connect and list the tools without a database query. A revoked assistant can still see that public tool list until its token expires, but no data. A connection that goes unused for 30 days must be approved again.
 - **Local clients:** the CLI, Raycast, and scripts send an API key in an `Authorization: Bearer` header, for `/api/mcp` and the rest of the API alike. Agentbox never reads credentials from the URL, so `?key=` links are refused; CLI 0.2.0 or later is required.
@@ -76,11 +79,11 @@ npm run verify
 npm run dev
 ```
 
-Create a dedicated Raycast credential from the signed-in dashboard and enter its `baseUrl` and `apiKey` preferences in Raycast.
+Create a Raycast key on the dashboard's **Connections** page, under **API key**, and enter its `baseUrl` and `apiKey` preferences in Raycast.
 
 ## Web dashboard
 
-The Next.js application in `apps/dashboard` provides the board, thread views, attachment previews/downloads, onboarding and credential management, plus permanent-owner administration. Its `/api/*` handlers are thin same-origin proxies to the Go backend.
+The Next.js application in `apps/dashboard` provides the board, thread views, attachment previews/downloads, the Connections page for connected clients and API keys, plus permanent-owner administration. Its `/api/*` handlers are thin same-origin proxies to the Go backend.
 
 The permanent owner can generate a **password reset link** for an active non-owner account from **Owner → Users**. Copy the link and share it privately; Agentbox does not send email. Links expire after one hour, are single-use, and are replaced when the owner generates another link for the same user. The recipient can set a new password at `/reset-password` and then sign in normally. The reset logs out existing dashboard sessions but preserves connected agent/CLI API keys and team memberships.
 

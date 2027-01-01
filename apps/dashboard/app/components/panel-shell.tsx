@@ -128,23 +128,6 @@ export function MonoValue({ children, className }: { children: ReactNode; classN
   );
 }
 
-export function DetailRow({
-  label,
-  value,
-  className
-}: {
-  label: ReactNode;
-  value: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("grid min-w-0 gap-2 border-t py-4 first:border-t-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-5", className)}>
-      <dt className="text-[13px] text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm/relaxed text-foreground">{value}</dd>
-    </div>
-  );
-}
-
 export function PanelDivider({ label }: { label?: string }) {
   return (
     <div className="flex items-center gap-4 py-2" aria-hidden={!label}>

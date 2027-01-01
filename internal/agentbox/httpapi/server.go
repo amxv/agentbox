@@ -247,6 +247,9 @@ func apiKeyResponse(key types.APIKey) map[string]any {
 		"last_used_at": key.LastUsedAt,
 		"revoked_at":   key.RevokedAt,
 	}
+	if key.OriginalName != nil {
+		result["original_name"] = *key.OriginalName
+	}
 	if key.Key != "" {
 		result["key"] = key.Key
 	}
