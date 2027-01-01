@@ -47,6 +47,9 @@ func (r *Runner) runUpgrade(args []string) error {
 	if owner != "" && !*checkOnly {
 		return errors.New(managedInstallMessage(target, owner))
 	}
+	if !*checkOnly {
+		selfupdate.RemoveLeftovers(target)
+	}
 
 	// An interrupted upgrade cleans up after itself.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
@@ -105,9 +108,13 @@ func (r *Runner) afterCommand(args []string, succeeded bool) {
 
 // checkForRelease is the background process that afterCommand starts.
 func checkForRelease() {
-	if version.ReleasesURL != "" {
-		selfupdate.Daily{Folder: profiles.DefaultConfigDir()}.Check(selfupdate.Releases{URL: version.ReleasesURL})
+	if version.ReleasesURL == "" {
+		return
 	}
+	if target, err := selfupdate.Target(); err == nil && selfupdate.PackageManager(target) == "" {
+		selfupdate.RemoveLeftovers(target)
+	}
+	selfupdate.Daily{Folder: profiles.DefaultConfigDir()}.Check(selfupdate.Releases{URL: version.ReleasesURL})
 }
 
 func asksForJSON(args []string) bool {

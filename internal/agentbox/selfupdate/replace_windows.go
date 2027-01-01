@@ -9,7 +9,7 @@ import (
 const replacedSuffix = ".old"
 
 // replace moves the old file away first, because Windows renames a program that
-// is running but doesn't overwrite it. The next upgrade deletes the old file.
+// is running but doesn't overwrite it. RemoveLeftovers deletes the old file later.
 func replace(next string, target string) error {
 	old := next + replacedSuffix
 	if err := os.Rename(target, old); err != nil {

@@ -57,7 +57,7 @@ func run(m *testing.M) int {
 		binary := filepath.Join(folder, build.version+suffix)
 		const names = "agentbox/internal/agentbox/version."
 		flags := "-s -w -X " + names + "Version=" + build.version + " -X " + names + "ReleasesURL=" + build.releasesURL
-		output, err := exec.Command("go", "build", "-trimpath", "-ldflags", flags, "-o", binary, "agentbox/cmd/agentbox").CombinedOutput()
+		output, err := exec.Command("go", "build", "-buildvcs=false", "-trimpath", "-ldflags", flags, "-o", binary, "agentbox/cmd/agentbox").CombinedOutput()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "build %s: %v\n%s", build.version, err, output)
 			return 1

@@ -25,7 +25,6 @@ const leftoverPrefix = ".agentbox-upgrade-"
 // checksum and has run once.
 func (r Releases) Install(ctx context.Context, version string, target string) error {
 	folder := filepath.Dir(target)
-	removeLeftovers(folder)
 	name := assetName(runtime.GOOS, runtime.GOARCH)
 	want, err := r.checksum(ctx, version, name)
 	if err != nil {
@@ -92,9 +91,11 @@ func runsAs(ctx context.Context, binary string, version string) error {
 	return nil
 }
 
-// removeLeftovers deletes what an upgrade that was killed left behind. A recent
-// file may belong to an upgrade that is still running.
-func removeLeftovers(folder string) {
+// RemoveLeftovers deletes what earlier upgrades left beside target: the download
+// of one that was killed and, on Windows, the version that was replaced while it
+// ran. A recent download may belong to an upgrade that is still running.
+func RemoveLeftovers(target string) {
+	folder := filepath.Dir(target)
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return

@@ -75,7 +75,8 @@ function Install-Agentbox {
         if ($actual -ne $expected[0]) {
             throw "$asset does not match the checksum of release $version. Nothing was changed."
         }
-        if ((& $next --version) -ne $version) { throw "agentbox $version does not run on this computer. Nothing was changed." }
+        $found = try { & $next --version } catch { '' }
+        if ($found -ne $version) { throw "agentbox $version does not run on this computer. Nothing was changed." }
 
         # Windows renames a program that is running, but doesn't overwrite it.
         Get-ChildItem -LiteralPath $folder -Filter '.agentbox-upgrade-*.old' -Force | Remove-Item -Force -ErrorAction SilentlyContinue
