@@ -1,12 +1,12 @@
-import { ChevronRightIcon, KeyRoundIcon, PlugZapIcon, SquareTerminalIcon } from "lucide-react";
+import { ChevronRightIcon, KeyRoundIcon, PlugIcon, TerminalIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** The ways in. The first two sign in through the browser, and the last one holds a key. */
 export type Way = "mcp" | "cli" | "key";
 
 const WAYS = [
-  { way: "mcp", icon: PlugZapIcon, name: "MCP", hint: "ChatGPT, Claude, Grok, Gemini, Codex and other assistants" },
-  { way: "cli", icon: SquareTerminalIcon, name: "Agentbox CLI", hint: "Coding agents in your terminal" },
+  { way: "mcp", icon: PlugIcon, name: "MCP", hint: "ChatGPT, Claude, Grok, Gemini, Codex and other assistants" },
+  { way: "cli", icon: TerminalIcon, name: "CLI", hint: "Coding agents in your terminal" },
   { way: "key", icon: KeyRoundIcon, name: "API key", hint: "Raycast and scripts" }
 ] as const;
 

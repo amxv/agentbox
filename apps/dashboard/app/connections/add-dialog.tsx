@@ -87,7 +87,7 @@ export function CliDialogBody({ baseURL, arrived }: { baseURL: string; arrived?:
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Connect the Agentbox CLI</DialogTitle>
+        <DialogTitle>Connect the CLI</DialogTitle>
         <DialogDescription>You approve it in your browser, so there is no key to copy.</DialogDescription>
       </DialogHeader>
       <Arrived name={arrived} />

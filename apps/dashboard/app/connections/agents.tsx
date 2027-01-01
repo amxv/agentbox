@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BotIcon, KeyRoundIcon, SquareTerminalIcon } from "lucide-react";
+import { KeyRoundIcon, PlugIcon, TerminalIcon } from "lucide-react";
 import { ConnectorLogo, type ConnectorBrand } from "../components/connector-logo";
 import type { ConnectionAgent } from "@/lib/connections";
 import { cn } from "@/lib/utils";
@@ -9,21 +9,21 @@ const ICONS: Record<ConnectionAgent, { brand: ConnectorBrand } | { icon: LucideI
   claude: { brand: "claude" },
   "claude-code": { brand: "claude" },
   codex: { brand: "chatgpt" },
-  cli: { icon: SquareTerminalIcon },
+  cli: { icon: TerminalIcon },
   raycast: { brand: "raycast" },
-  "other-app": { icon: BotIcon },
+  "other-app": { icon: PlugIcon },
   "other-key": { icon: KeyRoundIcon }
 };
 
 /** What a connection is, in words, for the row below its name. */
 export const AGENT_KINDS: Record<ConnectionAgent, string> = {
-  chatgpt: "Assistant",
-  claude: "Assistant",
+  chatgpt: "MCP",
+  claude: "MCP",
   "claude-code": "Coding agent",
   codex: "Coding agent",
-  cli: "Agentbox CLI",
+  cli: "CLI",
   raycast: "Raycast",
-  "other-app": "Assistant",
+  "other-app": "MCP",
   "other-key": "API key"
 };
 
