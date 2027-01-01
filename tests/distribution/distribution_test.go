@@ -161,10 +161,15 @@ func newComputer(t *testing.T) *computer {
 			releases.files[version+"/SHA256SUMS"] = checksums(builds[version])
 		}
 	})
-	home, err := filepath.EvalSymlinks(t.TempDir())
+	home, err := os.MkdirTemp("", "agentbox-computer-")
+	if err == nil {
+		home, err = filepath.EvalSymlinks(home)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Not t.TempDir, which fails when a background check is still writing there.
+	t.Cleanup(func() { waitFor(t, "the home folder to be free", func() bool { return os.RemoveAll(home) == nil }) })
 	c := &computer{t: t, home: home}
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
