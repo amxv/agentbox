@@ -59,6 +59,20 @@ jobs:
       - name: Verify the CLI, the install scripts and upgrades
         run: go test ./cmd/agentbox ./internal/agentbox/cli ./internal/agentbox/profiles ./internal/agentbox/selfupdate ./tests/distribution
 
+  # The smallest Linux people install on: a container as root, with busybox tools.
+  distribution-alpine:
+    runs-on: ubuntu-latest
+    container: golang:1.26-alpine
+    steps:
+      - name: Install curl and Git
+        run: apk add --no-cache curl git
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Verify the install scripts and upgrades
+        run: go test -count=1 ./tests/distribution
+
   dashboard:
     runs-on: ubuntu-latest
     steps:

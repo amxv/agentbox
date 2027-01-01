@@ -69,7 +69,10 @@ function Install-Agentbox {
         }
         try { Invoke-WebRequest "$download/$asset" -OutFile $next -UseBasicParsing }
         catch { throw "Could not download $asset. Nothing was changed." }
-        if ((Get-FileHash -LiteralPath $next -Algorithm SHA256).Hash -ne $expected[0]) {
+        # Not Get-FileHash: Windows PowerShell doesn't find it when PowerShell 7 started it.
+        $sha256 = [Security.Cryptography.SHA256]::Create()
+        $actual = [BitConverter]::ToString($sha256.ComputeHash([IO.File]::ReadAllBytes($next))) -replace '-', ''
+        if ($actual -ne $expected[0]) {
             throw "$asset does not match the checksum of release $version. Nothing was changed."
         }
         if ((& $next --version) -ne $version) { throw "agentbox $version does not run on this computer. Nothing was changed." }
