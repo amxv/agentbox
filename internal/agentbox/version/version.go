@@ -2,7 +2,7 @@ package version
 
 // Version is the CLI's version. A release commit changes it here, and the
 // release tag has to match.
-var Version = "0.3.0"
+var Version = "0.4.0"
 
 // ReleasesURL is the GitHub Releases page a release binary came from, such as
 // https://github.com/amxv/agentbox/releases. packaging/cli/build-release.sh
